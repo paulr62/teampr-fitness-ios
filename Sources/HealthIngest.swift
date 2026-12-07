@@ -22,20 +22,61 @@ struct IngestError: Error, CustomLocalizedStringResourceConvertible {
 
 // MARK: - Shortcuts action
 
-/// Replaces the web app's doPost webhook. The daily Shortcut passes the same
-/// dictionary it used to POST, and the values are saved on the phone.
+/// Replaces the web app's doPost webhook. Each value has its own box, so the
+/// Shortcut just picks the same variables it used to send to the web app.
+/// Health samples arrive as text such as "222.4 lb" or "21.3 %", which is fine.
 struct SendHealthDataIntent: AppIntent {
     static var title: LocalizedStringResource = "Send health data to Team PR"
     static var description = IntentDescription(
-        "Saves Apple Health values in Team PR: steps, active energy, resting heart rate, HRV, exercise minutes, sleep, body fat, weight and workouts. Pass the same dictionary the old web-app Shortcut sent.")
+        "Saves Apple Health values in Team PR. Fill in whichever boxes you have; empty ones are skipped.")
     static var openAppWhenRun: Bool = false
 
-    @Parameter(title: "Data", description: "A dictionary (or JSON text) with keys such as steps, sleepSamples, weight, weightUnit, workouts.")
-    var data: String
+    @Parameter(title: "Steps") var steps: String?
+    @Parameter(title: "Active energy (kcal)") var activeEnergy: String?
+    @Parameter(title: "Exercise minutes") var exerciseMinutes: String?
+    @Parameter(title: "Resting heart rate") var restingHR: String?
+    @Parameter(title: "HRV (ms)") var hrv: String?
+    @Parameter(title: "Weight") var weight: String?
+    @Parameter(title: "Weight unit", description: "lb, kg or st. Used when the weight has no unit of its own.", default: "lb")
+    var weightUnit: String?
+    @Parameter(title: "Body fat %") var bodyFat: String?
+    @Parameter(title: "Sleep samples", description: "One line per sample: start | end | stage") var sleepSamples: String?
+    @Parameter(title: "Workout lines", description: "One line per workout: start | end | type | calories | distance | avgHR")
+    var workoutLines: String?
+    @Parameter(title: "Date", description: "Leave empty for today.") var date: String?
+    @Parameter(title: "Dictionary (advanced)", description: "Optional: the whole web-app dictionary instead of the boxes above.")
+    var data: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Send health data to Team PR") {
+            \.$steps; \.$activeEnergy; \.$exerciseMinutes; \.$restingHR; \.$hrv
+            \.$weight; \.$weightUnit; \.$bodyFat; \.$sleepSamples; \.$workoutLines; \.$date; \.$data
+        }
+    }
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let summary = try HealthIngest.ingest(text: data, ctx: AppData.container.mainContext)
+        var p: [String: Any] = [:]
+        if let data, !data.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let d = data.data(using: .utf8),
+           let obj = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+            p = obj
+        }
+        func put(_ key: String, _ v: String?) {
+            if let v, !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { p[key] = v }
+        }
+        put("steps", steps); put("activeEnergy", activeEnergy); put("exerciseMinutes", exerciseMinutes)
+        put("restingHR", restingHR); put("hrv", hrv); put("bodyFat", bodyFat)
+        put("sleepSamples", sleepSamples); put("workoutLines", workoutLines); put("date", date)
+        if let weight, !weight.trimmingCharacters(in: .whitespaces).isEmpty {
+            p["weight"] = weight
+            let lower = weight.lowercased()
+            if lower.contains("kg") { p["weightUnit"] = "kg" }
+            else if lower.range(of: #"\bst\b"#, options: .regularExpression) != nil { p["weightUnit"] = "st" }
+            else if lower.contains("lb") { p["weightUnit"] = "lb" }
+            else { p["weightUnit"] = weightUnit ?? "lb" }
+        }
+        let summary = try HealthIngest.ingest(p, ctx: AppData.container.mainContext)
         return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))
     }
 }
