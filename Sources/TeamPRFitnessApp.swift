@@ -14,12 +14,12 @@ struct TeamPRFitnessApp: App {
 struct RootView: View {
     var body: some View {
         TabView {
-            HealthCheckView()
-                .tabItem { Label("Health", systemImage: "heart.text.square") }
-            ScaleLabView()
-                .tabItem { Label("Scale", systemImage: "scalemass") }
+            WeighInView()
+                .tabItem { Label("Weigh in", systemImage: "scalemass") }
             DataView()
                 .tabItem { Label("Data", systemImage: "externaldrive") }
+            HealthCheckView()
+                .tabItem { Label("Health", systemImage: "heart.text.square") }
         }
     }
 }

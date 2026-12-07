@@ -187,7 +187,6 @@ struct ScaleLabView: View {
     }()
 
     var body: some View {
-        NavigationStack {
             List {
                 Section {
                     Text(lab.state)
@@ -246,13 +245,12 @@ struct ScaleLabView: View {
             }
             .navigationTitle("Scale lab")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Clear") { lab.log.removeAll() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(item: lab.exportText) { Label("Share log", systemImage: "square.and.arrow.up") }
                 }
             }
-        }
     }
 }

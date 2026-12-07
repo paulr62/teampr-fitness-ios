@@ -316,6 +316,7 @@ enum SheetImporter {
 
         // WeightHistory (last entry for a day wins; future dates skipped)
         var weights: [String: Double] = [:]
+        var weightExtras: [String: [String]] = [:]
         var skippedFuture = 0
         let today = Parse.isoString(Date())
         if let rows = sheet("WeightHistory") {
@@ -324,9 +325,19 @@ enum SheetImporter {
                 guard !iso.isEmpty, let w = Parse.number(cell(r, 1)), w > 0 else { continue }
                 if iso > today { skippedFuture += 1; continue }
                 weights[iso] = w
+                weightExtras[iso] = [cell(r, 2), cell(r, 3), cell(r, 4), cell(r, 5)]
             }
         }
-        for (iso, lbs) in weights { ctx.insert(WeighIn(iso: iso, lbs: lbs)) }
+        for (iso, lbs) in weights {
+            let w = WeighIn(iso: iso, lbs: lbs)
+            if let x = weightExtras[iso] {
+                w.impedance = Parse.number(x[0])
+                w.impedanceEncoded = x[1].isEmpty ? nil : x[1]
+                w.measuredAt = Parse.dateTime(x[2])
+                if !Parse.trim(x[3]).isEmpty { w.source = Parse.trim(x[3]) }
+            }
+            ctx.insert(w)
+        }
         summary.counts.append(("Weigh-ins", weights.count))
         if skippedFuture > 0 {
             summary.warnings.append("\(skippedFuture) weigh-in(s) dated in the future were skipped (usually a typo'd date).")

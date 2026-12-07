@@ -52,6 +52,11 @@ import SwiftData
     var iso: String
     var lbs: Double
     var source: String
+    /// From the Bluetooth scale: plain impedance in ohms, Lefu's encoded impedance
+    /// (kept so readings can be recalculated later), and when it was taken.
+    var impedance: Double?
+    var impedanceEncoded: String?
+    var measuredAt: Date?
 
     init(iso: String, lbs: Double, source: String = "import") {
         self.iso = iso; self.lbs = lbs; self.source = source

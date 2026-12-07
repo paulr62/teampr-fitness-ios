@@ -39,7 +39,9 @@ enum Backup {
                            $0.grams.map(String.init) ?? ""] }
 
         let weights = try ctx.fetch(FetchDescriptor<WeighIn>(sortBy: [SortDescriptor(\.iso)]))
-        book["WeightHistory"] = [["Date", "Weight"]] + weights.map { [$0.iso, s($0.lbs)] }
+        book["WeightHistory"] = [["Date", "Weight", "Impedance", "ImpedanceEnc", "MeasuredAt", "Source"]]
+            + weights.map { [$0.iso, s($0.lbs), s($0.impedance), $0.impedanceEncoded ?? "",
+                             $0.measuredAt.map(t) ?? "", $0.source] }
 
         let health = try ctx.fetch(FetchDescriptor<HealthDay>(sortBy: [SortDescriptor(\.iso)]))
         book["HealthMetrics"] = [["Date", "Steps", "ActiveEnergy", "RestingHR", "HRV", "SleepHours", "ExerciseMinutes", "BodyFat", "Updated"]]
