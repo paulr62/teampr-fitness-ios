@@ -6,12 +6,18 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  CoreXLSX:
+    url: https://github.com/CoreOffice/CoreXLSX
+    from: 0.14.2
 targets:
   TeamPRFitness:
     type: application
     platform: iOS
+    dependencies:
+      - package: CoreXLSX
     sources:
       - path: Sources
         excludes:
