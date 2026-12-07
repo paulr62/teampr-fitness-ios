@@ -8,7 +8,7 @@ struct DataView: View {
 
     @Query private var foods: [FoodEntry]
     @Query private var weights: [WeighIn]
-    @Query private var health: [HealthDay]
+    @Query(sort: \HealthDay.iso, order: .reverse) private var health: [HealthDay]
     @Query private var doses: [Dose]
     @Query private var workouts: [Workout]
 
@@ -38,6 +38,24 @@ struct DataView: View {
                     LabeledContent("Health days", value: "\(health.count)")
                     LabeledContent("Workouts", value: "\(workouts.count)")
                     LabeledContent("Mounjaro doses", value: "\(doses.count)")
+                }
+
+                Section {
+                    if let latest = health.max(by: { $0.updated < $1.updated }) {
+                        LabeledContent("Last received", value: latest.updated.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                    } else {
+                        Text("Nothing received from Shortcuts yet.").foregroundStyle(.secondary)
+                    }
+                    ForEach(health.prefix(7)) { d in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(d.iso).font(.subheadline.bold())
+                            Text(healthLine(d)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Apple Health, via Shortcuts")
+                } footer: {
+                    Text("In your daily health Shortcut, add the action \"Send health data to Team PR\" and give it the same Dictionary you send to the web app. You can keep the web-app step too while you switch over.")
                 }
 
                 Section {
@@ -112,6 +130,17 @@ struct DataView: View {
                 if case .failure(let e) = result { errorText = e.localizedDescription }
             }
         }
+    }
+
+    private func healthLine(_ d: HealthDay) -> String {
+        var p: [String] = []
+        if let v = d.steps { p.append("\(Int(v)) steps") }
+        if let v = d.activeEnergy { p.append("\(Int(v)) kcal active") }
+        if let v = d.sleepHours { p.append(String(format: "%.1f h sleep", v)) }
+        if let v = d.restingHR { p.append("RHR \(Int(v))") }
+        if let v = d.hrv { p.append("HRV \(Int(v))") }
+        if let v = d.bodyFat { p.append(String(format: "%.1f%% fat", v)) }
+        return p.isEmpty ? "no values" : p.joined(separator: " · ")
     }
 
     private func runImport() {

@@ -7,11 +7,7 @@ struct TeamPRFitnessApp: App {
         WindowGroup {
             RootView()
         }
-        .modelContainer(for: [
-            Profile.self, FoodEntry.self, WeighIn.self, HealthDay.self, Favourite.self,
-            FoodMemory.self, SavedMeal.self, Workout.self, Dose.self, SideEffect.self,
-            PenPurchase.self, MealPlanRecord.self
-        ])
+        .modelContainer(AppData.container)
     }
 }
 
