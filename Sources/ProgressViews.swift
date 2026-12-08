@@ -282,6 +282,14 @@ struct WorkoutsView: View {
     @State private var data: WorkoutsData?
     @State private var error: String?
 
+    private func detail(_ w: WorkoutsData.Item) -> String {
+        var parts: [String] = ["\(w.iso) \(w.start)", "\(Int(w.mins ?? 0)) min"]
+        if let k = w.kcal { parts.append("\(Int(k)) kcal") }
+        if let km = w.km { parts.append(String(format: "%.2f km", km)) }
+        if let hr = w.hr { parts.append("avg HR \(Int(hr))") }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         List {
             if let error { Text(error).foregroundStyle(.orange) }
@@ -296,11 +304,7 @@ struct WorkoutsView: View {
                     ForEach(d.workouts.prefix(40)) { w in
                         VStack(alignment: .leading) {
                             Text(w.type).bold()
-                            Text("\(w.iso) \(w.start) · \(Int(w.mins ?? 0)) min" +
-                                 (w.kcal.map { " · \(Int($0)) kcal" } ?? "") +
-                                 (w.km.map { String(format: " · %.2f km", $0) } ?? "") +
-                                 (w.hr.map { " · avg HR \(Int($0))" } ?? ""))
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text(detail(w)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

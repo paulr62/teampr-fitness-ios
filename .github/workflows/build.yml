@@ -27,8 +27,7 @@ jobs:
 
       - name: Build (unsigned)
         run: |
-          set -o pipefail
-          xcodebuild \
+          if ! xcodebuild \
             -project TeamPRFitness.xcodeproj \
             -scheme TeamPRFitness \
             -configuration Release \
@@ -36,8 +35,13 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            build | tee build.log | grep -E "error:|warning: |BUILD" || true
-          test -d build/Build/Products/Release-iphoneos/TeamPRFitness.app
+            build > build.log 2>&1; then
+            grep -E "error:" build.log | sort -u
+            echo "::error::Compile failed"
+            exit 1
+          fi
+          # The app is only valid if its executable is there.
+          test -f build/Build/Products/Release-iphoneos/TeamPRFitness.app/TeamPRFitness
 
       - name: Package IPA (ad-hoc signed so the HealthKit entitlement travels with it)
         run: |
@@ -47,6 +51,7 @@ jobs:
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry TeamPRFitness.ipa Payload
+          unzip -l TeamPRFitness.ipa | grep -q "TeamPRFitness.app/TeamPRFitness$" || { echo "::error::IPA has no executable"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
