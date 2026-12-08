@@ -94,7 +94,7 @@ enum Backup {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         let file = try dec.decode(BackupFile.self, from: data)
-        guard file.format == "teampr-fitness-backup" else { throw ImportError.unreadable("it isn't a Team PR backup") }
+        guard file.format == "teampr-fitness-backup" else { throw ImportError.unreadable("it isn't a PR Weight and Fitness backup") }
         return file.sheets
     }
 }

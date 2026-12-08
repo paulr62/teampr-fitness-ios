@@ -127,7 +127,7 @@ struct SuggestView: View {
                             Text(s.description).font(.callout)
                             Text("\(Int(s.cals)) kcal · \(Int(s.pro)) g protein · \(String(format: "%.1f", s.fib)) g fibre")
                                 .font(.caption).monospacedDigit()
-                            if let why = s.why { Text(why).font(.caption).foregroundStyle(.green) }
+                            if let why = s.why { Text(why).font(.caption).foregroundStyle(.brand) }
                         }
                         Button("Log this to \(r.meal.lowercased())") {
                             Task {
@@ -198,7 +198,7 @@ struct MealPlanView: View {
                             .swipeActions {
                                 Button("Log") {
                                     Task { try? await logItems([["name": m.name, "cals": m.cals, "pro": m.pro, "fib": m.fib]], meal: m.meal) }
-                                }.tint(.green)
+                                }.tint(.brand)
                             }
                         }
                     } header: {

@@ -78,7 +78,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         case .poweredOn:
             status = "Step on the scale barefoot."
             c.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
-        case .unauthorized: status = "Bluetooth permission is off. Turn it on in Settings > Team PR."
+        case .unauthorized: status = "Bluetooth permission is off. Turn it on in Settings > PR Weight and Fitness."
         case .poweredOff: status = "Bluetooth is turned off."
         default: status = "Bluetooth isn't ready yet."
         }
@@ -231,7 +231,7 @@ struct WeighInView: View {
                         if let lbs = scale.liveLbs {
                             Text(String(format: "%.1f", lbs))
                                 .font(.system(size: 72, weight: .bold, design: .rounded))
-                                .foregroundStyle(scale.locked ? Color.green : Color.primary)
+                                .foregroundStyle(scale.locked ? Color.brand : Color.primary)
                                 .contentTransition(.numericText())
                             Text("lb · \(String(format: "%.1f", lbs / 2.20462)) kg · \(stone(lbs))")
                                 .foregroundStyle(.secondary)
@@ -272,7 +272,7 @@ struct WeighInView: View {
                 } header: {
                     Text("Body fat calibration")
                 } footer: {
-                    Text("Each day with a scale reading here and an INSMART body fat value from your health Shortcut counts as a pair. After 3–5 pairs, Team PR can work out body fat itself. Until then, keep weighing with INSMART as well.")
+                    Text("Each day with a scale reading here and an INSMART body fat value from your health Shortcut counts as a pair. After 3–5 pairs, PR Weight and Fitness can work out body fat itself. Until then, keep weighing with INSMART as well.")
                 }
             }
             .navigationTitle("Weigh in")

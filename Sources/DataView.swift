@@ -24,7 +24,7 @@ struct DataView: View {
 
     enum ImportKind { case sheet, backup }
 
-    private var backupName: String { "TeamPR backup \(Parse.isoString(Date()))" }
+    private var backupName: String { "PR Weight and Fitness backup \(Parse.isoString(Date()))" }
 
     var body: some View {
         NavigationStack {
@@ -55,7 +55,7 @@ struct DataView: View {
                 } header: {
                     Text("Apple Health, via Shortcuts")
                 } footer: {
-                    Text("In your daily health Shortcut, add the action \"Send health data to Team PR\" and give it the same Dictionary you send to the web app. You can keep the web-app step too while you switch over.")
+                    Text("In your daily health Shortcut, add the action \"Send health data to PR Weight and Fitness\" and give it the same Dictionary you send to the web app. You can keep the web-app step too while you switch over.")
                 }
 
                 Section {

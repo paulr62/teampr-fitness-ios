@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.8.3"
+    MARKETING_VERSION: "0.9.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -25,14 +25,18 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: Team PR
-        UILaunchScreen: {}
+        CFBundleDisplayName: PR Weight and Fitness
+        CFBundleName: PR Weight and Fitness
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
+          UIImageRespectsSafeAreaInsets: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSHealthShareUsageDescription: Team PR reads your weight, body fat, steps, activity, heart rate, sleep and workouts to track your progress.
-        NSHealthUpdateUsageDescription: Team PR saves weigh-ins from your Bluetooth scale to Apple Health.
-        NSCameraUsageDescription: Team PR uses the camera to photograph food, read nutrition labels and scan barcodes.
-        NSBluetoothAlwaysUsageDescription: Team PR connects to your Bluetooth scale to read your weigh-ins.
+        NSHealthShareUsageDescription: PR Weight and Fitness reads your weight, body fat, steps, activity, heart rate, sleep and workouts to track your progress.
+        NSHealthUpdateUsageDescription: PR Weight and Fitness saves weigh-ins from your Bluetooth scale to Apple Health.
+        NSCameraUsageDescription: PR Weight and Fitness uses the camera to photograph food, read nutrition labels and scan barcodes.
+        NSBluetoothAlwaysUsageDescription: PR Weight and Fitness connects to your Bluetooth scale to read your weigh-ins.
     entitlements:
       path: Sources/TeamPRFitness.entitlements
       properties:
@@ -41,4 +45,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.teampr.fitness
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"

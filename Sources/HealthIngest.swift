@@ -26,9 +26,9 @@ struct IngestError: Error, CustomLocalizedStringResourceConvertible {
 /// Shortcut just picks the same variables it used to send to the web app.
 /// Health samples arrive as text such as "222.4 lb" or "21.3 %", which is fine.
 struct SendHealthDataIntent: AppIntent {
-    static var title: LocalizedStringResource = "Send health data to Team PR"
+    static var title: LocalizedStringResource = "Send health data to PR Weight and Fitness"
     static var description = IntentDescription(
-        "Saves Apple Health values in Team PR. Fill in whichever boxes you have; empty ones are skipped.")
+        "Saves Apple Health values in PR Weight and Fitness. Fill in whichever boxes you have; empty ones are skipped.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Steps") var steps: String?
@@ -48,7 +48,7 @@ struct SendHealthDataIntent: AppIntent {
     var data: String?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Send health data to Team PR") {
+        Summary("Send health data to PR Weight and Fitness") {
             \.$steps; \.$activeEnergy; \.$exerciseMinutes; \.$restingHR; \.$hrv
             \.$weight; \.$weightUnit; \.$bodyFat; \.$sleepSamples; \.$workoutLines; \.$date; \.$data
         }
@@ -102,7 +102,7 @@ enum HealthIngest {
         guard let d = trimmed.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: d),
               let payload = obj as? [String: Any] else {
-            throw IngestError("Team PR expected a dictionary of health values (like the one your Shortcut sent to the web app), but got: \(String(trimmed.prefix(80)))")
+            throw IngestError("PR Weight and Fitness expected a dictionary of health values (like the one your Shortcut sent to the web app), but got: \(String(trimmed.prefix(80)))")
         }
         return try ingest(payload, ctx: ctx)
     }

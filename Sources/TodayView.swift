@@ -64,6 +64,7 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
+                BrandHeader(subtitle: model.isToday ? "Today" : title)
                 if !model.isToday {
                     Section {
                         Button { model.goToToday() } label: {
@@ -88,7 +89,9 @@ struct TodayView: View {
                     Section { HStack { Spacer(); ProgressView(); Spacer() } }
                 }
             }
+            .brandedList()
             .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { model.shift(-1) } label: { Image(systemName: "chevron.left") }
@@ -265,7 +268,7 @@ struct CalorieSummary: View {
                 Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 16)
                 Circle()
                     .trim(from: 0, to: target > 0 ? min(1, eaten / target) : 0)
-                    .stroke(left >= 0 ? Color.green : Color.red, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                    .stroke(left >= 0 ? Color.brand : Color.red, style: StrokeStyle(lineWidth: 16, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack {
                     Text("\(Int(abs(left)))").font(.system(size: 40, weight: .bold, design: .rounded))

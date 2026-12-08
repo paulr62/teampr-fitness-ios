@@ -47,7 +47,7 @@ final class ScaleLab: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
     var exportText: String {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss.SSS"
-        return "Team PR scale lab log\n" + log.map { "\(f.string(from: $0.time))  \($0.text)" }.joined(separator: "\n")
+        return "PR Weight and Fitness scale lab log\n" + log.map { "\(f.string(from: $0.time))  \($0.text)" }.joined(separator: "\n")
     }
 
     // MARK: Scanning
@@ -58,7 +58,7 @@ final class ScaleLab: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
             state = "Scanning. Step on the scale to wake it."
             c.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         case .unauthorized:
-            state = "Bluetooth permission is off. Turn it on in Settings > Team PR."
+            state = "Bluetooth permission is off. Turn it on in Settings > PR Weight and Fitness."
         case .poweredOff:
             state = "Bluetooth is turned off."
         default:

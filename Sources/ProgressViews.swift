@@ -159,7 +159,7 @@ struct ProgressTab: View {
                         ForEach(ms) { m in
                             HStack {
                                 Image(systemName: (m.reached ?? false) ? "checkmark.seal.fill" : "circle")
-                                    .foregroundStyle((m.reached ?? false) ? .green : .secondary)
+                                    .foregroundStyle((m.reached ?? false) ? .brand : .secondary)
                                 VStack(alignment: .leading) {
                                     Text(m.label)
                                     Text(milestoneDetail(m)).font(.caption).foregroundStyle(.secondary)
@@ -229,7 +229,7 @@ struct ProgressTab: View {
             Text("From \(String(format: "%.1f", p.start ?? 0)) lb to \(String(format: "%.1f", p.current ?? 0)) lb (\(p.currentStone ?? ""))")
                 .font(.callout)
             if let pct = p.pctToGoal, let g = p.goal {
-                ProgressView(value: pct / 100) { Text("\(Int(pct))% of the way to \(Int(g)) lb") }.tint(.green)
+                ProgressView(value: pct / 100) { Text("\(Int(pct))% of the way to \(Int(g)) lb") }.tint(.brand)
             }
             if let n = p.next {
                 Text("Next: \(n.label) – \(String(format: "%.1f", n.toGo ?? 0)) lb to go").font(.callout)
@@ -250,7 +250,7 @@ struct ProgressTab: View {
                 }
             }
             if let g = h.goalWeight {
-                RuleMark(y: .value("Goal", g)).foregroundStyle(.green).lineStyle(StrokeStyle(dash: [4]))
+                RuleMark(y: .value("Goal", g)).foregroundStyle(.brand).lineStyle(StrokeStyle(dash: [4]))
             }
         }
         .chartYScale(domain: .automatic(includesZero: false))
@@ -332,7 +332,7 @@ struct HealthHistoryView: View {
             }
             .pickerStyle(.segmented)
             if let error { Text(error).foregroundStyle(.orange) }
-            chart("Steps", \.steps, .green)
+            chart("Steps", \.steps, .brand)
             chart("Sleep (h)", \.sleepHours, .indigo)
             chart("Resting heart rate", \.restingHR, .red)
             chart("HRV (ms)", \.hrv, .purple)
@@ -384,7 +384,7 @@ struct PatternsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("\(i.icon) \(i.title)").font(.caption).foregroundStyle(.secondary)
                             Text(i.headline).font(.headline)
-                                .foregroundStyle(i.tone == "warn" ? .orange : (i.tone == "good" ? .green : .primary))
+                                .foregroundStyle(i.tone == "warn" ? .orange : (i.tone == "good" ? .brand : .primary))
                             Text(i.text).font(.callout)
                         }
                     }

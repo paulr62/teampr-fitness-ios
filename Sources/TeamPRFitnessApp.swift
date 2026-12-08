@@ -3,9 +3,13 @@ import SwiftData
 
 @main
 struct TeamPRFitnessApp: App {
+    init() { Brand.applyAppearance() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .preferredColorScheme(.dark)
+                .tint(.brand)
         }
         .modelContainer(AppData.container)
     }
