@@ -18,10 +18,13 @@ final class TodayModel: ObservableObject {
     func load() async {
         rollOverIfNeeded()
         guard API.isConfigured else { error = APIError.notConfigured.errorDescription; return }
+        let day = iso
+        if data == nil { data = API.cached("userData-\(day)", as: UserData.self) }
         loading = true
         defer { loading = false }
         do {
-            data = try await API.call("getUserData", [iso], as: UserData.self)
+            let fresh = try await API.callCaching("userData-\(day)", "getUserData", [day], as: UserData.self)
+            if iso == day { data = fresh }
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -72,6 +75,9 @@ struct TodayView: View {
                     Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
                 if let d = model.data {
+                    if model.loading {
+                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Updating from your sheet…").font(.footnote).foregroundStyle(.secondary) }
+                    }
                     Section { CalorieSummary(data: d) }
                     Section("Weight") { weightCard(d) }
                     Section("Activity & recovery") { healthCard(d) }

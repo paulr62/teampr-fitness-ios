@@ -44,6 +44,28 @@ enum API {
         }
     }
 
+    /// Last saved result of a call, kept on the phone so screens can show it instantly.
+    static func cached<T: Decodable>(_ key: String, as type: T.Type) -> T? {
+        guard let d = try? Data(contentsOf: cacheFile(key)) else { return nil }
+        return try? JSONDecoder().decode(Wrap<T>.self, from: d).r
+    }
+
+    /// Calls a Code.gs function, decodes it and saves the result under key for next time.
+    static func callCaching<T: Decodable>(_ key: String, _ fn: String, _ args: [Any] = [], as type: T.Type) async throws -> T {
+        let data = try await raw(fn, args)
+        let value: T
+        do { value = try JSONDecoder().decode(Wrap<T>.self, from: data).r }
+        catch { throw APIError.unreadable("\(fn): \(error)") }
+        try? data.write(to: cacheFile(key), options: .atomic)
+        return value
+    }
+
+    private static func cacheFile(_ key: String) -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("api", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(key.replacingOccurrences(of: "/", with: "_") + ".json")
+    }
+
     /// Calls a Code.gs function when the result doesn't matter.
     static func run(_ fn: String, _ args: [Any] = []) async throws {
         _ = try await raw(fn, args)
