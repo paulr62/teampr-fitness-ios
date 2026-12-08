@@ -18,6 +18,8 @@ struct RootView: View {
                 .tabItem { Label("Today", systemImage: "sun.max") }
             WeighInView()
                 .tabItem { Label("Weigh in", systemImage: "scalemass") }
+            ProgressTab()
+                .tabItem { Label("Progress", systemImage: "chart.line.downtrend.xyaxis") }
             MoreView()
                 .tabItem { Label("More", systemImage: "ellipsis.circle") }
         }
