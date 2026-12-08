@@ -189,10 +189,12 @@ struct FoodItem: Codable, Identifiable, Hashable {
     var origQty: Double?
     var confidence: String?
     var source: String?
+    /// Sheet row, for favourites (needed to delete one).
+    var row: Int?
 
     struct Per: Codable, Hashable { var cals: Double; var pro: Double; var fib: Double }
 
-    enum CodingKeys: String, CodingKey { case name, qty, unit, per, origQty, confidence, source }
+    enum CodingKeys: String, CodingKey { case name, qty, unit, per, origQty, confidence, source, row }
 
     var base: Double { unit == "portion" ? 1 : 100 }
     var cals: Double { per.cals * qty / base }
@@ -215,7 +217,7 @@ struct FoodItem: Codable, Identifiable, Hashable {
 
     static func quick(name: String, cals: Double, pro: Double, fib: Double) -> FoodItem {
         FoodItem(name: name, qty: 1, unit: "portion", per: Per(cals: cals, pro: pro, fib: fib), origQty: 1,
-                 confidence: "high", source: "quick")
+                 confidence: "high", source: "quick", row: nil)
     }
 }
 

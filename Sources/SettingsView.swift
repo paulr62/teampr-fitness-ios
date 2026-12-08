@@ -106,15 +106,25 @@ struct SettingsView: View {
 /// Everything that isn't a main tab.
 struct MoreView: View {
     @State private var sheet: Sheet?
-    enum Sheet: String, Identifiable { case data, health, lab; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case data, health, lab, coach; var id: String { rawValue } }
 
     var body: some View {
         NavigationStack {
             List {
+                Section("Food") {
+                    Button { sheet = .coach } label: { Label("Ask my coach", systemImage: "bubble.left.and.text.bubble.right") }
+                    NavigationLink { SuggestView() } label: { Label("What can I eat?", systemImage: "fork.knife") }
+                    NavigationLink { MealPlanView() } label: { Label("Meal plan & shopping list", systemImage: "cart") }
+                    NavigationLink { RecipeImportView() } label: { Label("Import a recipe", systemImage: "link") }
+                    NavigationLink { SavedMealsView() } label: { Label("Saved meals", systemImage: "takeoutbag.and.cup.and.straw") }
+                    NavigationLink { FoodListsView() } label: { Label("Favourites & remembered foods", systemImage: "star") }
+                }
+                Section("App") {
                 NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                 Button { sheet = .data } label: { Label("Data on this phone", systemImage: "externaldrive") }
                 Button { sheet = .health } label: { Label("HealthKit check", systemImage: "heart.text.square") }
                 Button { sheet = .lab } label: { Label("Scale lab", systemImage: "waveform.path.ecg") }
+                }
             }
             .navigationTitle("More")
             .sheet(item: $sheet) { s in
@@ -122,6 +132,11 @@ struct MoreView: View {
                 case .data: DataView()
                 case .health: HealthCheckView()
                 case .lab: NavigationStack { ScaleLabView().navigationTitle("Scale lab") }
+                case .coach:
+                    ChatView(title: "Ask my coach",
+                             intro: "Ask about your eating, weight, activity or sleep. Answers use your last 4–12 weeks of data.") { q, history in
+                        try await API.call("askCoach", [q, history, Parse.isoString(Date())], as: String.self)
+                    }
                 }
             }
         }
