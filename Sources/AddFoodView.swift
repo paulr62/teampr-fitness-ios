@@ -6,15 +6,18 @@ import VisionKit
 /// recent foods or favourites, or quick-add numbers. Items collect in a basket
 /// whose amounts can be edited, then all go to the diary at once.
 struct AddFoodView: View {
-    let iso: String
+    @State private var day: Date
     @State var meal: String
     var onSaved: () -> Void
 
     init(iso: String, meal: String, onSaved: @escaping () -> Void) {
-        self.iso = iso
+        _day = State(initialValue: Parse.isoDate(iso) ?? Date())
         _meal = State(initialValue: meal)
         self.onSaved = onSaved
     }
+
+    private var iso: String { Parse.isoString(day) }
+    private var isToday: Bool { iso == Parse.isoString(Date()) }
 
     enum Mode: String, CaseIterable { case describe = "Describe", photo = "Photo", barcode = "Barcode", recent = "Recent", favourites = "Favourites", quick = "Quick" }
 
@@ -49,6 +52,12 @@ struct AddFoodView: View {
         NavigationStack {
             Form {
                 Section {
+                    DatePicker("Day", selection: $day, in: ...Date(), displayedComponents: .date)
+                    if !isToday {
+                        Label("Not today: this will go in \(day.formatted(.dateTime.weekday(.wide).day().month(.wide))).",
+                              systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange).font(.callout)
+                    }
                     Picker("Meal", selection: $meal) { ForEach(FoodRules.meals, id: \.self) { Text($0) } }
                     Picker("Add by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
                         .pickerStyle(.menu)

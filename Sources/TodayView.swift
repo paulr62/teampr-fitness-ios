@@ -4,10 +4,19 @@ import SwiftUI
 final class TodayModel: ObservableObject {
     @Published var iso = Parse.isoString(Date())
     @Published var data: UserData?
+    /// True while the user is looking at today rather than a past day they chose.
+    private var followsToday = true
     @Published var loading = false
     @Published var error: String?
 
+    /// Moves to the new day if the app was left on "today" and the date has changed.
+    func rollOverIfNeeded() {
+        let today = Parse.isoString(Date())
+        if followsToday && iso != today { iso = today; data = nil }
+    }
+
     func load() async {
+        rollOverIfNeeded()
         guard API.isConfigured else { error = APIError.notConfigured.errorDescription; return }
         loading = true
         defer { loading = false }
@@ -25,15 +34,24 @@ final class TodayModel: ObservableObject {
         let next = Parse.isoString(n)
         if next > Parse.isoString(Date()) { return }
         iso = next
+        followsToday = next == Parse.isoString(Date())
         data = nil
         Task { await load() }
     }
 
     var isToday: Bool { iso == Parse.isoString(Date()) }
+
+    func goToToday() {
+        iso = Parse.isoString(Date())
+        followsToday = true
+        data = nil
+        Task { await load() }
+    }
 }
 
 struct TodayView: View {
     @StateObject private var model = TodayModel()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var addingMeal: String?
     @State private var editing: DiaryEntry?
     @State private var logWeight = false
@@ -43,6 +61,13 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !model.isToday {
+                    Section {
+                        Button { model.goToToday() } label: {
+                            Label("You're viewing \(title). Back to today", systemImage: "calendar.badge.exclamationmark")
+                        }
+                    }
+                }
                 if let e = model.error {
                     Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
@@ -69,6 +94,9 @@ struct TodayView: View {
             }
             .refreshable { await model.load() }
             .task { if model.data == nil { await model.load() } }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await model.load() } }
+            }
             .sheet(item: Binding(get: { addingMeal.map { MealRef(meal: $0) } }, set: { addingMeal = $0?.meal })) { ref in
                 AddFoodView(iso: model.iso, meal: ref.meal) {
                     Task { await model.load() }
@@ -303,6 +331,13 @@ struct EditEntryView: View {
                     field("Fibre", $fib, "g")
                 }
                 Toggle("Remember these values for next time", isOn: $remember)
+                if iso != Parse.isoString(Date()) {
+                    Section {
+                        Button("Move to today") { moveToToday() }.disabled(saving)
+                    } footer: {
+                        Text("This entry is on \(iso). Moving it puts it in today's \(meal.lowercased()) instead.")
+                    }
+                }
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .navigationTitle("Edit entry")
@@ -325,6 +360,24 @@ struct EditEntryView: View {
         HStack {
             Text(label)
             TextField(unit, text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+        }
+    }
+
+    private func moveToToday() {
+        saving = true
+        var item: [String: Any] = ["name": name, "cals": Parse.number(cals) ?? 0, "pro": Parse.number(pro) ?? 0,
+                                   "fib": Parse.number(fib) ?? 0]
+        if let g = Parse.number(grams), g > 0 { item["grams"] = g }
+        Task {
+            do {
+                try await API.run("saveFoodItems", [[item], Parse.isoString(Date()), meal])
+                try await API.run("deleteDiaryEntry", [entry.row, iso, entry.rawName])
+                onDone()
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+                saving = false
+            }
         }
     }
 
