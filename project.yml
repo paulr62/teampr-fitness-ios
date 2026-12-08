@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.4.0"
+    MARKETING_VERSION: "0.5.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -31,6 +31,7 @@ targets:
           - UIInterfaceOrientationPortrait
         NSHealthShareUsageDescription: Team PR reads your weight, body fat, steps, activity, heart rate, sleep and workouts to track your progress.
         NSHealthUpdateUsageDescription: Team PR saves weigh-ins from your Bluetooth scale to Apple Health.
+        NSCameraUsageDescription: Team PR uses the camera to photograph food, read nutrition labels and scan barcodes.
         NSBluetoothAlwaysUsageDescription: Team PR connects to your Bluetooth scale to read your weigh-ins.
     entitlements:
       path: Sources/TeamPRFitness.entitlements

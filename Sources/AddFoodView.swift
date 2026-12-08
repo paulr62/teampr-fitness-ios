@@ -1,0 +1,380 @@
+import SwiftUI
+import PhotosUI
+import VisionKit
+
+/// Add food: describe it, photograph it (or a label), scan a barcode, pick from
+/// recent foods or favourites, or quick-add numbers. Items collect in a basket
+/// whose amounts can be edited, then all go to the diary at once.
+struct AddFoodView: View {
+    let iso: String
+    @State var meal: String
+    var onSaved: () -> Void
+
+    init(iso: String, meal: String, onSaved: @escaping () -> Void) {
+        self.iso = iso
+        _meal = State(initialValue: meal)
+        self.onSaved = onSaved
+    }
+
+    enum Mode: String, CaseIterable { case describe = "Describe", photo = "Photo", barcode = "Barcode", recent = "Recent", favourites = "Favourites", quick = "Quick" }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode: Mode = .describe
+    @State private var basket: [FoodItem] = []
+    @State private var remember: Set<UUID> = []
+    @State private var busy = false
+    @State private var error: String?
+    @State private var notes: String?
+
+    // describe
+    @State private var text = ""
+    // photo
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var photoNote = ""
+    @State private var photo: UIImage?
+    // barcode
+    @State private var showScanner = false
+    @State private var code = ""
+    // lists
+    @State private var recent: [FoodItem] = []
+    @State private var favourites: [FoodItem] = []
+    // quick
+    @State private var qName = ""
+    @State private var qCals = ""
+    @State private var qPro = ""
+    @State private var qFib = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Meal", selection: $meal) { ForEach(FoodRules.meals, id: \.self) { Text($0) } }
+                    Picker("Add by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                        .pickerStyle(.menu)
+                }
+
+                switch mode {
+                case .describe: describeSection
+                case .photo: photoSection
+                case .barcode: barcodeSection
+                case .recent: listSection(recent, empty: "Loading recent foods…", load: loadRecent)
+                case .favourites: listSection(favourites, empty: "No favourites yet.", load: loadFavourites)
+                case .quick: quickSection
+                }
+
+                if busy { Section { HStack { ProgressView(); Text("Working…") } } }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
+                if let notes, !notes.isEmpty { Section { Text(notes).font(.caption).foregroundStyle(.secondary) } }
+
+                if !basket.isEmpty { basketSection }
+            }
+            .navigationTitle("Add food")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save \(basket.count)") { save() }.disabled(basket.isEmpty || busy)
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker { img in photo = img; analysePhoto(img) }.ignoresSafeArea()
+            }
+            .sheet(isPresented: $showScanner) {
+                NavigationStack {
+                    BarcodeScanner { value in
+                        showScanner = false
+                        code = value
+                        lookup(value)
+                    }
+                    .ignoresSafeArea()
+                    .navigationTitle("Scan a barcode")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showScanner = false } } }
+                }
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
+                        photo = img
+                        analysePhoto(img)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    private var describeSection: some View {
+        Section {
+            TextField("e.g. 2 slices wheaten bread with butter and a coffee with milk", text: $text, axis: .vertical)
+                .lineLimit(3...6)
+            Button("Work it out") { analyseText() }.disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || busy)
+        } footer: {
+            Text("Gemini estimates each item for a Northern Ireland portion, using your remembered foods where they match.")
+        }
+    }
+
+    private var photoSection: some View {
+        Section {
+            TextField("Optional note, e.g. half the plate, no chips", text: $photoNote)
+            Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label("Choose from photos", systemImage: "photo.on.rectangle")
+            }
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 180)
+            }
+        } footer: {
+            Text("A meal, or a nutrition label to read the values exactly.")
+        }
+    }
+
+    private var barcodeSection: some View {
+        Section {
+            if DataScannerViewController.isSupported {
+                Button { showScanner = true } label: { Label("Scan with camera", systemImage: "barcode.viewfinder") }
+            }
+            HStack {
+                TextField("Or type the barcode number", text: $code).keyboardType(.numberPad)
+                Button("Look up") { lookup(code) }.disabled(code.count < 6 || busy)
+            }
+        } footer: {
+            Text("Looked up on Open Food Facts.")
+        }
+    }
+
+    private func listSection(_ items: [FoodItem], empty: String, load: @escaping () async -> Void) -> some View {
+        Section {
+            if items.isEmpty { Text(empty).foregroundStyle(.secondary) }
+            ForEach(items) { it in
+                Button { add([it]) } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(it.name).foregroundStyle(.primary)
+                            Text(amountText(it)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(Int(it.cals)) kcal").foregroundStyle(.secondary)
+                        Image(systemName: "plus.circle").foregroundStyle(.tint)
+                    }
+                }
+            }
+        }
+        .task { if items.isEmpty { await load() } }
+    }
+
+    private var quickSection: some View {
+        Section {
+            TextField("Name", text: $qName)
+            TextField("Calories", text: $qCals).keyboardType(.numberPad)
+            TextField("Protein (g)", text: $qPro).keyboardType(.decimalPad)
+            TextField("Fibre (g)", text: $qFib).keyboardType(.decimalPad)
+            Button("Add") {
+                add([.quick(name: qName.isEmpty ? "Quick add" : qName, cals: Parse.number(qCals) ?? 0,
+                            pro: Parse.number(qPro) ?? 0, fib: Parse.number(qFib) ?? 0)])
+                qName = ""; qCals = ""; qPro = ""; qFib = ""
+            }
+            .disabled(Parse.number(qCals) == nil)
+        }
+    }
+
+    private var basketSection: some View {
+        Section {
+            ForEach($basket) { $it in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        TextField("Name", text: $it.name).font(.headline)
+                        if it.confidence == "low" { Image(systemName: "questionmark.circle").foregroundStyle(.orange) }
+                    }
+                    HStack {
+                        TextField("Amount", value: $it.qty, format: .number).keyboardType(.decimalPad)
+                            .frame(width: 70).textFieldStyle(.roundedBorder)
+                        Text(it.unit == "g" ? "g" : "portion")
+                        Spacer()
+                        Text("\(Int(it.cals)) kcal · \(String(format: "%.0f", it.pro)) g P · \(String(format: "%.1f", it.fib)) g F")
+                            .font(.caption).monospacedDigit()
+                    }
+                    Toggle("Remember this", isOn: Binding(
+                        get: { remember.contains(it.id) },
+                        set: { if $0 { remember.insert(it.id) } else { remember.remove(it.id) } }))
+                        .font(.caption)
+                }
+                .swipeActions {
+                    Button("Favourite") { favourite(it) }.tint(.yellow)
+                }
+            }
+            .onDelete { basket.remove(atOffsets: $0) }
+        } header: {
+            HStack {
+                Text("To add")
+                Spacer()
+                Text("\(Int(basket.reduce(0) { $0 + $1.cals })) kcal")
+            }
+        } footer: {
+            Text("Change an amount and the nutrition rescales. Swipe left to remove or favourite.")
+        }
+    }
+
+    // MARK: Actions
+
+    private func add(_ items: [FoodItem]) {
+        basket.append(contentsOf: items.map { var c = $0; c.id = UUID(); return c })
+    }
+
+    private func analyseText() {
+        run {
+            let r = try await API.call("analyzeFoodText", [text], as: FoodResult.self)
+            add(r.items)
+            notes = r.notes
+            if r.items.isEmpty { error = "Nothing recognised. Try describing it differently." }
+        }
+    }
+
+    private func analysePhoto(_ img: UIImage) {
+        guard let jpeg = img.resizedJPEG(maxSide: 1280) else { return }
+        run {
+            let r = try await API.call("analyzeFoodImage",
+                                       ["data:image/jpeg;base64," + jpeg.base64EncodedString(), "image/jpeg", photoNote],
+                                       as: FoodResult.self)
+            add(r.items)
+            notes = r.notes
+            if r.items.isEmpty { error = r.notes ?? "Couldn't find any food in that photo." }
+        }
+    }
+
+    private func lookup(_ value: String) {
+        run {
+            let r = try await API.call("lookupBarcode", [value], as: BarcodeResult.self)
+            if r.found, let items = r.items {
+                add(items)
+                notes = (r.servingLabel.map { "Serving: \($0)." } ?? "") + ((r.fiberMissing ?? false) ? " Fibre isn't listed for this product." : "")
+            } else {
+                error = "That barcode isn't on Open Food Facts\((r.incomplete ?? false) ? " with nutrition values" : ""). Try a photo of the label instead."
+            }
+        }
+    }
+
+    private func loadRecent() async {
+        if let r = try? await API.call("getRecentFoods", as: [FoodItem].self) { recent = r }
+    }
+
+    private func loadFavourites() async {
+        if let r = try? await API.call("getFavorites", as: [FoodItem].self) { favourites = r }
+    }
+
+    private func favourite(_ it: FoodItem) {
+        run {
+            try await API.run("addFavorite", [it.asDict])
+            notes = "\(it.name) added to favourites."
+            favourites = []
+        }
+    }
+
+    private func save() {
+        let items = basket.map { $0.saveDict(remember: remember.contains($0.id)) }
+        run {
+            try await API.run("saveFoodItems", [items, iso, meal])
+            onSaved()
+            dismiss()
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        error = nil
+        Task {
+            do { try await work() } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+
+    private func amountText(_ it: FoodItem) -> String {
+        it.unit == "g" ? "\(Int(it.qty)) g" : (it.qty == 1 ? "1 portion" : "\(it.qty) portions")
+    }
+}
+
+// MARK: - Camera, barcode scanner, image helper
+
+struct CameraPicker: UIViewControllerRepresentable {
+    var onImage: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let p = UIImagePickerController()
+        p.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        p.delegate = context.coordinator
+        return p
+    }
+
+    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraPicker
+        init(_ parent: CameraPicker) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage { parent.onImage(img) }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
+    }
+}
+
+struct BarcodeScanner: UIViewControllerRepresentable {
+    var onCode: (String) -> Void
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let vc = DataScannerViewController(
+            recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce, .code128, .code39])],
+            qualityLevel: .balanced, recognizesMultipleItems: false,
+            isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true)
+        vc.delegate = context.coordinator
+        DispatchQueue.main.async { try? vc.startScanning() }
+        return vc
+    }
+
+    func updateUIViewController(_ vc: DataScannerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onCode) }
+
+    @MainActor
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let onCode: (String) -> Void
+        var done = false
+        init(_ onCode: @escaping (String) -> Void) { self.onCode = onCode }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
+                         allItems: [RecognizedItem]) {
+            guard !done else { return }
+            for item in addedItems {
+                if case .barcode(let b) = item, let v = b.payloadStringValue {
+                    done = true
+                    dataScanner.stopScanning()
+                    onCode(v)
+                    return
+                }
+            }
+        }
+    }
+}
+
+extension UIImage {
+    func resizedJPEG(maxSide: CGFloat, quality: CGFloat = 0.7) -> Data? {
+        let longest = max(size.width, size.height)
+        let scale = longest > maxSide ? maxSide / longest : 1
+        let target = CGSize(width: size.width * scale, height: size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let img = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: target))
+        }
+        return img.jpegData(compressionQuality: quality)
+    }
+}

@@ -200,6 +200,10 @@ enum ScaleStore {
             }
             try HealthIngest.syncProfileWeight(ctx)
             try ctx.save()
+            if API.isConfigured {
+                let lbs = f.lbs
+                Task { try? await API.run("saveWeight", [lbs, iso]) }
+            }
         } catch {
             print("Couldn't save the weigh-in: \(error)")
         }
@@ -242,7 +246,7 @@ struct WeighInView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical)
                 } footer: {
-                    Text("Keep this screen open, step on barefoot and stay on until it says Saved. The weight saves as today's weigh-in; the impedance is kept for body fat.")
+                    Text("Keep this screen open, step on barefoot and stay on until it says Saved. The weight is saved to your Google Sheet as today's weigh-in; the impedance stays on the phone for the body fat calibration.")
                 }
 
                 Section("Recent weigh-ins") {

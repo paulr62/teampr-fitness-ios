@@ -1,0 +1,244 @@
+import Foundation
+import Security
+
+// Talks to the Apps Script web app (the same functions the web page uses),
+// through the token-protected API in Code.gs. The Google Sheet stays the database.
+
+enum APIError: LocalizedError {
+    case notConfigured
+    case server(String)
+    case unreadable(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured: return "Add your web app URL and API token in Settings first."
+        case .server(let m): return m
+        case .unreadable(let m): return "The web app sent something unexpected: \(m)"
+        }
+    }
+}
+
+enum API {
+    private static let urlKey = "apiURL"
+    private static let tokenKey = "apiToken"
+
+    static var url: String {
+        get { UserDefaults.standard.string(forKey: urlKey) ?? "" }
+        set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: urlKey) }
+    }
+
+    static var token: String {
+        get { Keychain.get(tokenKey) ?? "" }
+        set { Keychain.set(tokenKey, newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    static var isConfigured: Bool { URL(string: url) != nil && url.hasPrefix("https://") && !token.isEmpty }
+
+    /// Calls a Code.gs function and decodes its result.
+    static func call<T: Decodable>(_ fn: String, _ args: [Any] = [], as type: T.Type) async throws -> T {
+        let data = try await raw(fn, args)
+        do {
+            return try JSONDecoder().decode(Wrap<T>.self, from: data).r
+        } catch {
+            throw APIError.unreadable("\(fn): \(error)")
+        }
+    }
+
+    /// Calls a Code.gs function when the result doesn't matter.
+    static func run(_ fn: String, _ args: [Any] = []) async throws {
+        _ = try await raw(fn, args)
+    }
+
+    private struct Wrap<T: Decodable>: Decodable { let r: T }
+
+    private static func raw(_ fn: String, _ args: [Any]) async throws -> Data {
+        guard isConfigured, let u = URL(string: url) else { throw APIError.notConfigured }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 90
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["api": fn, "args": args, "token": token])
+        let (data, _) = try await URLSession.shared.data(for: req)
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            let text = String(data: data.prefix(200), encoding: .utf8) ?? ""
+            if text.contains("<html") || text.contains("<!DOCTYPE") {
+                throw APIError.server("The web app returned a web page instead of data. Check the URL ends in /exec and that the deployment is set to 'Anyone'.")
+            }
+            throw APIError.unreadable(text)
+        }
+        if (obj["ok"] as? Bool) != true {
+            throw APIError.server(obj["error"] as? String ?? "Unknown error from the web app.")
+        }
+        return try JSONSerialization.data(withJSONObject: ["r": obj["result"] ?? NSNull()])
+    }
+}
+
+enum Keychain {
+    static func get(_ key: String) -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrAccount as String: key,
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
+    }
+
+    static func set(_ key: String, _ value: String) {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: key]
+        SecItemDelete(q as CFDictionary)
+        var add = q
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+// MARK: - Shapes returned by Code.gs
+
+struct UserData: Decodable {
+    let date: String
+    let targetCalories: Double?
+    let exercise: Exercise?
+    let targetProtein: Double?
+    let targetFiber: Double?
+    let maintenance: Maintenance?
+    let consumedCalories: Double
+    let consumedProtein: Double
+    let consumedFiber: Double
+    let diary: [DiaryEntry]
+    let health: HealthValues?
+    let bodyFatLatest: BodyFatLatest?
+    let weight: WeightInfo?
+    let trend: Trend?
+    let weekly: Weekly?
+    let goal: Goal?
+    let geminiConfigured: Bool?
+
+    var dayTarget: Double { exercise?.total ?? targetCalories ?? 0 }
+
+    struct Exercise: Decodable {
+        let mode: String?
+        let pct: Double?
+        let active: Double?
+        let baseline: Double?
+        let bonus: Double?
+        let total: Double?
+        let topUp: Double?
+        let floor: Double?
+    }
+    struct Maintenance: Decodable {
+        let maintenance: Double?
+        let source: String?
+        let confidence: Double?
+        let resting: Double?
+        let bmr: Double?
+        let loggedDays: Double?
+        let adaptive: Double?
+    }
+    struct HealthValues: Decodable {
+        let steps: Double?
+        let activeEnergy: Double?
+        let restingHR: Double?
+        let hrv: Double?
+        let sleepHours: Double?
+        let exerciseMinutes: Double?
+        let bodyFat: Double?
+    }
+    struct BodyFatLatest: Decodable { let value: Double; let iso: String }
+    struct WeightInfo: Decodable {
+        let onDate: Double?
+        let kg: Double?
+        let bmi: Double?
+        let bmiFromTrend: Bool?
+        let latest: Double?
+        let latestKg: Double?
+        let latestDate: String?
+    }
+    struct Trend: Decodable { let value: Double?; let change7: Double?; let ratePerWeek: Double? }
+    struct Weekly: Decodable {
+        let average: Double?
+        let previousAverage: Double?
+        let change: Double?
+        let start: String?
+        let end: String?
+    }
+    struct Goal: Decodable { let weight: Double; let toGo: Double; let reached: Bool; let projectedDate: String? }
+}
+
+struct DiaryEntry: Decodable, Identifiable, Hashable {
+    let row: Int
+    let time: String
+    let rawName: String
+    let name: String
+    let grams: Double?
+    let meal: String
+    let cals: Double
+    let pro: Double
+    let fib: Double
+    var id: String { "\(row)|\(rawName)" }
+}
+
+/// A food the web app suggests: values `per` 100 g (unit "g") or per portion.
+struct FoodItem: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var qty: Double
+    var unit: String
+    var per: Per
+    var origQty: Double?
+    var confidence: String?
+    var source: String?
+
+    struct Per: Codable, Hashable { var cals: Double; var pro: Double; var fib: Double }
+
+    enum CodingKeys: String, CodingKey { case name, qty, unit, per, origQty, confidence, source }
+
+    var base: Double { unit == "portion" ? 1 : 100 }
+    var cals: Double { per.cals * qty / base }
+    var pro: Double { per.pro * qty / base }
+    var fib: Double { per.fib * qty / base }
+
+    /// What saveFoodItems expects. `remember` saves the corrected portion to FoodMemory.
+    func saveDict(remember: Bool) -> [String: Any] {
+        var d: [String: Any] = ["name": name, "cals": cals.rounded(), "pro": round1(pro), "fib": round1(fib)]
+        if unit == "g" { d["grams"] = qty.rounded() }
+        if remember {
+            d["remember"] = ["unit": unit, "qty": qty, "per": ["cals": per.cals, "pro": per.pro, "fib": per.fib]]
+        }
+        return d
+    }
+
+    var asDict: [String: Any] {
+        ["name": name, "qty": qty, "unit": unit, "per": ["cals": per.cals, "pro": per.pro, "fib": per.fib]]
+    }
+
+    static func quick(name: String, cals: Double, pro: Double, fib: Double) -> FoodItem {
+        FoodItem(name: name, qty: 1, unit: "portion", per: Per(cals: cals, pro: pro, fib: fib), origQty: 1,
+                 confidence: "high", source: "quick")
+    }
+}
+
+struct FoodResult: Decodable {
+    let items: [FoodItem]
+    let notes: String?
+}
+
+struct BarcodeResult: Decodable {
+    let found: Bool
+    let barcode: String?
+    let items: [FoodItem]?
+    let servingLabel: String?
+    let fiberMissing: Bool?
+    let incomplete: Bool?
+}
+
+struct ServerSettings: Decodable {
+    let goalWeight: Double?
+    let deficit: Double?
+    let exerciseMode: String?
+    let exercisePct: Double?
+    let geminiConfigured: Bool?
+    let geminiModel: String?
+    let webhookUrl: String?
+}
