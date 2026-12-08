@@ -274,7 +274,12 @@ struct AddFoodView: View {
     }
 
     private func save() {
-        let items = basket.map { $0.saveDict(remember: remember.contains($0.id)) }
+        // As in the web app: changing a Gemini estimate's amount by more than 10% counts
+        // as a correction, so it's remembered for next time.
+        let items = basket.map { it -> [String: Any] in
+            let corrected = it.source == "gemini" && (it.origQty ?? 0) > 0 && abs(it.qty - it.origQty!) / it.origQty! > 0.1
+            return it.saveDict(remember: remember.contains(it.id) || corrected)
+        }
         run {
             try await API.run("saveFoodItems", [items, iso, meal])
             onSaved()
