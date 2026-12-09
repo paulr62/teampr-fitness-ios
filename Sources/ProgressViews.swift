@@ -183,6 +183,8 @@ struct ProgressTab: View {
                     Section { summary(p) }
                 }
 
+                PlateauBanner()
+
                 if let a = progress?.achievements {
                     RewardsSection(a: a)
                 }
@@ -248,6 +250,9 @@ struct ProgressTab: View {
                     NavigationLink { HealthHistoryView() } label: { Label("Health history", systemImage: "heart.text.square") }
                     NavigationLink { PatternsView() } label: { Label("Patterns", systemImage: "lightbulb") }
                     NavigationLink { ReportsView() } label: { Label("Report for your GP, and export", systemImage: "doc.text") }
+                    NavigationLink { WeeklyReviewView() } label: { Label("Weekly review", systemImage: "text.bubble") }
+                    NavigationLink { PlateauView() } label: { Label("Plateau check", systemImage: "pause.circle") }
+                    NavigationLink { HeartRecoveryView() } label: { Label("Heart and recovery", systemImage: "heart.text.square") }
                 }
             }
             .navigationTitle("Progress")

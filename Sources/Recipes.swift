@@ -212,6 +212,7 @@ struct RecipeDetailView: View {
 
             Section {
                 RecipeShareButton(recipe: recipe)
+                AddToFreezerButton(recipe: recipe)
                 Button("Edit recipe") { editing = true }
                 Button("Delete recipe", role: .destructive) { confirmDelete = true }
             }
@@ -270,6 +271,9 @@ struct FoodTab: View {
                         Label("Log food", systemImage: "plus.circle.fill").font(.headline)
                     }
                     NavigationLink { SuggestView() } label: { Label("What can I eat?", systemImage: "fork.knife") }
+                    NavigationLink { SuggestView(menuMode: true) } label: { Label("Order from a menu (photo)", systemImage: "menucard") }
+                    NavigationLink { DiarySearchView() } label: { Label("Search my diary", systemImage: "magnifyingglass") }
+                    NavigationLink { FreezerView() } label: { Label("Freezer", systemImage: "snowflake") }
                     NavigationLink { MealPlanView() } label: { Label("Meal plan & shopping list", systemImage: "cart") }
                     NavigationLink { FoodListsView() } label: { Label("Favourites & remembered foods", systemImage: "star") }
                 } footer: {

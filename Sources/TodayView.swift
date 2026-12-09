@@ -74,6 +74,9 @@ struct TodayView: View {
     @State private var copyMessage: String?
     @State private var pickingCopyDay = false
     @State private var copyDay = Date()
+    @State private var undo: (entry: DiaryEntry, iso: String)?
+    @State private var explainIso: String?
+    @ObservedObject private var quick = QuickActions.shared
 
     var body: some View {
         NavigationStack {
@@ -95,6 +98,22 @@ struct TodayView: View {
                         CalorieSummary(data: d)
                     } footer: {
                         planNote(d)
+                    }
+                    if showsLightAppetite(d) {
+                        Section {
+                            ForEach(ProteinBites.list, id: \.name) { b in
+                                Button { logBite(b) } label: {
+                                    HStack {
+                                        Text(b.name).foregroundStyle(.primary)
+                                        Spacer()
+                                        Text("\(Int(b.pro)) g · \(Int(b.cals)) kcal").font(.caption).foregroundStyle(.secondary)
+                                        Image(systemName: "plus.circle").foregroundStyle(.tint)
+                                    }
+                                }
+                            }
+                        } header: { Text("Light appetite today?") } footer: {
+                            Text("Small, high-protein bites help you reach your protein when you don't feel like a meal. Tap to add to snacks.")
+                        }
                     }
                     Section("Today's goals") { goalsCard(d) }
                     if let w = d.weekBudget { Section { weekCard(w) } header: { Text("This week") } }
@@ -145,6 +164,12 @@ struct TodayView: View {
                 if model.isToday, let d = model.data { await Reminders.refresh(d) }
             }
             .onChange(of: model.iso) { _, _ in copyMessage = nil }
+            .sheet(item: Binding(get: { explainIso.map { IsoRef(iso: $0) } }, set: { explainIso = $0?.iso })) { r in
+                ExplainWeightView(iso: r.iso)
+            }
+            .onChange(of: quick.openAddFood) { _, open in
+                if open { model.goToToday(); addingMeal = FoodRules.mealFromTime(DateFormatter.hm.string(from: Date())); quick.openAddFood = false }
+            }
             .sheet(isPresented: $pickingCopyDay) {
                 NavigationStack {
                     DatePicker("Copy from", selection: $copyDay, in: ...Date(), displayedComponents: .date)
@@ -184,7 +209,15 @@ struct TodayView: View {
                 Text("Weight (\(Units.entryHint)) for \(model.iso).")
             }
             .overlay(alignment: .bottom) {
-                if let toast {
+                if let u = undo {
+                    HStack(spacing: 12) {
+                        Text("Deleted \(u.entry.name)").lineLimit(1)
+                        Button("Undo") { undoDelete(u) }.bold()
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.thinMaterial, in: Capsule()).padding(.bottom, 12)
+                    .task(id: u.entry.id) { try? await Task.sleep(for: .seconds(6)); if undo?.entry.id == u.entry.id { undo = nil } }
+                } else if let toast {
                     Text(toast).padding(10).background(.thinMaterial, in: Capsule()).padding(.bottom, 12)
                         .task { try? await Task.sleep(for: .seconds(2.5)); self.toast = nil }
                 }
@@ -206,6 +239,11 @@ struct TodayView: View {
         }
         if let w = d.weight?.onDate {
             LabeledContent("Weighed this day", value: Units.w(w))
+            if let t = d.trend?.value, w - t >= 1.5 {
+                Button { explainIso = model.iso } label: {
+                    Label("Why is it up \(Units.amount(w - t)) on the trend?", systemImage: "questionmark.circle")
+                }
+            }
         } else if let l = d.weight?.latest, let ld = d.weight?.latestDate {
             LabeledContent("Last weigh-in", value: "\(Units.w(l)) on \(ld)")
         }
@@ -335,6 +373,14 @@ struct TodayView: View {
             }
         }
         .font(.callout)
+        if let a = model.data?.alcohol, a.units > 0 {
+            let g = a.guideline ?? 14
+            HStack {
+                Image(systemName: "wineglass").foregroundStyle(a.units > g ? .orange : .secondary)
+                Text("Alcohol: \(String(format: "%.1f", a.units)) of \(Int(g)) units this week").font(.callout)
+                    .foregroundStyle(a.units > g ? .orange : .primary)
+            }
+        }
     }
 
     private func addWater(_ ml: Int) {
@@ -457,10 +503,39 @@ struct TodayView: View {
         }
     }
 
+    private func undoDelete(_ u: (entry: DiaryEntry, iso: String)) {
+        undo = nil
+        Task {
+            var item: [String: Any] = ["name": u.entry.name, "cals": u.entry.cals, "pro": u.entry.pro, "fib": u.entry.fib]
+            if let g = u.entry.grams { item["grams"] = g }
+            do {
+                try await API.run("saveFoodItems", [[item], u.iso, u.entry.meal])
+                await model.load()
+            } catch { model.error = error.localizedDescription }
+        }
+    }
+
+    private func showsLightAppetite(_ d: UserData) -> Bool {
+        guard model.isToday, AppPrefs.showMounjaro || d.plan?.key == "glp1" else { return false }
+        guard Calendar.current.component(.hour, from: Date()) >= 14 else { return false }
+        return d.consumedCalories < d.dayTarget * 0.5 && d.consumedProtein < (d.targetProtein ?? 0) * 0.5
+    }
+
+    private func logBite(_ b: (name: String, cals: Double, pro: Double, fib: Double)) {
+        Task {
+            do {
+                try await API.run("saveFoodItems", [[["name": b.name, "cals": b.cals, "pro": b.pro, "fib": b.fib]], model.iso, "Snacks"])
+                toast = "Added \(b.name)"
+                await model.load()
+            } catch { model.error = error.localizedDescription }
+        }
+    }
+
     private func delete(_ e: DiaryEntry) {
         Task {
             do {
                 try await API.run("deleteDiaryEntry", [e.row, model.iso, e.rawName])
+                undo = (e, model.iso)
                 await model.load()
             } catch { model.error = error.localizedDescription }
         }
@@ -756,5 +831,59 @@ struct GoalRing: View {
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+struct IsoRef: Identifiable { let iso: String; var id: String { iso } }
+
+struct WeightReasons: Decodable {
+    let weight: Double?
+    let vsTrend: Double?
+    let vsLast: Double?
+    let reasons: [Reason]
+    let note: String?
+    struct Reason: Decodable, Hashable { let icon: String; let title: String; let detail: String }
+}
+
+/// "Why is my weight up?" – likely reasons from the day before.
+struct ExplainWeightView: View {
+    let iso: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var r: WeightReasons?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let r {
+                    Section {
+                        if let t = r.vsTrend { LabeledContent("Above your trend", value: Units.amount(t)) }
+                        if let l = r.vsLast { LabeledContent("Since your last weigh-in", value: Units.change(l)) }
+                    }
+                    Section("Likely reasons") {
+                        ForEach(r.reasons, id: \.self) { x in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(x.title, systemImage: x.icon).font(.headline)
+                                Text(x.detail).font(.callout).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                    if let n = r.note { Section { Text(n).font(.callout) } }
+                } else if let error {
+                    Text(error).foregroundStyle(.red)
+                } else {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("Why is it up?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task {
+                do { r = try await API.call("explainWeight", [iso], as: WeightReasons.self) }
+                catch { self.error = error.localizedDescription }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

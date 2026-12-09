@@ -135,6 +135,7 @@ struct MounjaroTab: View {
                     effectsSection(d)
                     costsSection(d)
                     Section {
+                        NavigationLink { MjPatternsView() } label: { Label("Patterns: appetite and side effects", systemImage: "chart.bar.xaxis") }
                         Button { sheet = .ask } label: { Label("Ask about my Mounjaro", systemImage: "bubble.left.and.text.bubble.right") }
                         Button { makeReport() } label: { Label("PDF report for my GP", systemImage: "doc.richtext") }
                         if let reportURL {

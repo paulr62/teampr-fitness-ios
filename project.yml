@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.0.0"
+    MARKETING_VERSION: "2.1.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -43,6 +43,19 @@ targets:
         NSCameraUsageDescription: PR Weight and Fitness uses the camera to photograph food, read nutrition labels and scan barcodes.
         ITSAppUsesNonExemptEncryption: false
         LSSupportsOpeningDocumentsInPlace: false
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: uk.teampr.fitness.logfood
+            UIApplicationShortcutItemTitle: Log food
+            UIApplicationShortcutItemIconSymbolName: plus.circle
+          - UIApplicationShortcutItemType: uk.teampr.fitness.water
+            UIApplicationShortcutItemTitle: Add 250 ml water
+            UIApplicationShortcutItemIconSymbolName: drop
+          - UIApplicationShortcutItemType: uk.teampr.fitness.weigh
+            UIApplicationShortcutItemTitle: Weigh in
+            UIApplicationShortcutItemIconSymbolName: scalemass
+          - UIApplicationShortcutItemType: uk.teampr.fitness.progress
+            UIApplicationShortcutItemTitle: Progress
+            UIApplicationShortcutItemIconSymbolName: chart.line.downtrend.xyaxis
         INAlternativeAppNames:
           - INAlternativeAppName: PR Fitness
           - INAlternativeAppName: P R Fitness

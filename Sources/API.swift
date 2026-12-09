@@ -164,6 +164,9 @@ struct UserData: Decodable {
     let water: Water?
     let workouts: [WorkoutLite]?
     let weekBudget: WeekBudget?
+    let alcohol: Alcohol?
+
+    struct Alcohol: Decodable { let units: Double; let guideline: Double? }
 
     struct WeekBudget: Decodable {
         let start: String

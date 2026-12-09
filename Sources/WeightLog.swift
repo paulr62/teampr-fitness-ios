@@ -9,6 +9,7 @@ struct WeightLogView: View {
     @State private var error: String?
     @State private var loading = false
     @State private var confirmDelete: WeightHistory.Point?
+    @State private var undo: WeightHistory.Point?
 
     var body: some View {
         List {
@@ -38,6 +39,17 @@ struct WeightLogView: View {
             }
         }
         .overlay { if loading && points.isEmpty { ProgressView() } }
+        .overlay(alignment: .bottom) {
+            if let u = undo {
+                HStack(spacing: 12) {
+                    Text("Deleted \(Units.w(u.weight))")
+                    Button("Undo") { restore(u) }.bold()
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.thinMaterial, in: Capsule()).padding(.bottom, 12)
+                .task(id: u.iso) { try? await Task.sleep(for: .seconds(6)); if undo?.iso == u.iso { undo = nil } }
+            }
+        }
         .navigationTitle("Weigh-ins")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -80,11 +92,25 @@ struct WeightLogView: View {
         } catch { self.error = error.localizedDescription }
     }
 
+    private func restore(_ p: WeightHistory.Point) {
+        undo = nil
+        guard let w = p.weight else { return }
+        Task {
+            do {
+                try await API.run("saveWeight", [w, p.iso])
+                try? HealthIngest.upsertWeight(p.iso, lbs: w, ctx, source: "manual")
+                try? ctx.save()
+                await load()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func delete(_ p: WeightHistory.Point) {
         Task {
             do {
                 try await API.run("deleteWeight", [p.iso])
                 WeightEditSheet.removeLocal(p.iso, ctx)
+                undo = p
                 await load()
             } catch { self.error = error.localizedDescription }
         }

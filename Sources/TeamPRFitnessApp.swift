@@ -4,6 +4,7 @@ import UIKit
 
 @main
 struct TeamPRFitnessApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     init() {
         Brand.applyAppearance()
         // Started here too, so Health can wake the app in the background.
@@ -29,22 +30,30 @@ struct RootView: View {
     @AppStorage("onboardingDone") private var onboarded = API.mode != nil
     @Environment(\.scenePhase) private var scenePhase
     @State private var incoming: IncomingRecipe?
+    @State private var tab = 0
+    @ObservedObject private var quick = QuickActions.shared
+    @AppStorage("tourDone") private var tourDone = false
     @State private var incomingError: String?
     var body: some View {
         if !onboarded || API.mode == nil {
             OnboardingView { onboarded = API.mode != nil }
         } else {
-            TabView {
+            TabView(selection: $tab) {
                 TodayView()
-                    .tabItem { Label("Today", systemImage: "sun.max") }
+                    .tabItem { Label("Today", systemImage: "sun.max") }.tag(0)
                 FoodTab()
-                    .tabItem { Label("Food", systemImage: "fork.knife") }
+                    .tabItem { Label("Food", systemImage: "fork.knife") }.tag(1)
                 WeighInView()
-                    .tabItem { Label("Weigh in", systemImage: "scalemass") }
+                    .tabItem { Label("Weigh in", systemImage: "scalemass") }.tag(2)
                 ProgressTab()
-                    .tabItem { Label("Progress", systemImage: "chart.line.downtrend.xyaxis") }
+                    .tabItem { Label("Progress", systemImage: "chart.line.downtrend.xyaxis") }.tag(3)
                 MoreView()
-                    .tabItem { Label("More", systemImage: "ellipsis.circle") }
+                    .tabItem { Label("More", systemImage: "ellipsis.circle") }.tag(4)
+            }
+            .onChange(of: quick.tab) { _, t in if let t { tab = t; quick.tab = nil } }
+            .onAppear { if let t = quick.tab { tab = t; quick.tab = nil } }
+            .fullScreenCover(isPresented: Binding(get: { !tourDone }, set: { if !$0 { tourDone = true } })) {
+                TourView { tourDone = true }
             }
             .task {
                 await RootView.keepAgeCurrent()

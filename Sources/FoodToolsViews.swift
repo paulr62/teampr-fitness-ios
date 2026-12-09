@@ -91,6 +91,9 @@ private func logItems(_ items: [[String: Any]], meal: String, iso: String = Pars
 // MARK: - What can I eat?
 
 struct SuggestView: View {
+    /// Opens straight on the menu photo: "Order from a menu".
+    var menuMode = false
+    @State private var showCamera = false
     @State private var meal = FoodRules.mealFromTime(DateFormatter.hm.string(from: Date()))
     @State private var prefs = ""
     @State private var photoItem: PhotosPickerItem?
@@ -102,14 +105,23 @@ struct SuggestView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Meal", selection: $meal) { ForEach(FoodRules.meals, id: \.self) { Text($0) } }
-                TextField("Anything you fancy or want to avoid?", text: $prefs, axis: .vertical)
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Label(menuPhoto == nil ? "Add a photo of a menu (optional)" : "Menu photo added ✓", systemImage: "menucard")
+                if menuMode {
+                    Button { showCamera = true } label: { Label("Take a photo of the menu", systemImage: "camera") }
                 }
-                Button("Suggest") { suggest() }.disabled(busy)
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label(menuPhoto == nil ? (menuMode ? "Choose a menu photo" : "Add a photo of a menu (optional)") : "Menu photo added ✓",
+                          systemImage: "menucard")
+                }
+                if let menuPhoto {
+                    Image(uiImage: menuPhoto).resizable().scaledToFit().frame(maxHeight: 160)
+                }
+                Picker("Meal", selection: $meal) { ForEach(FoodRules.meals, id: \.self) { Text($0) } }
+                TextField(menuMode ? "Anything you fancy or want to avoid?" : "Anything you fancy or want to avoid?", text: $prefs, axis: .vertical)
+                Button(menuMode ? "What should I order?" : "Suggest") { suggest() }.disabled(busy || (menuMode && menuPhoto == nil))
             } footer: {
-                Text("Uses what you've got left today, your favourites and the foods you eat most.")
+                Text(menuMode
+                     ? "Picks the best dishes on the menu for what you've got left today, with simple changes to ask for. Calories are estimates."
+                     : "Uses what you've got left today, your favourites and the foods you eat most.")
             }
             if busy { HStack { ProgressView(); Text("Thinking…") } }
             if let message { Text(message).foregroundStyle(.secondary) }
@@ -141,11 +153,17 @@ struct SuggestView: View {
                 }
             }
         }
-        .navigationTitle("What can I eat?")
+        .navigationTitle(menuMode ? "Order from a menu" : "What can I eat?")
         .onChange(of: photoItem) { _, item in
             Task {
-                if let d = try? await item?.loadTransferable(type: Data.self) { menuPhoto = UIImage(data: d) }
+                if let d = try? await item?.loadTransferable(type: Data.self) {
+                    menuPhoto = UIImage(data: d)
+                    if menuMode { suggest() }
+                }
             }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { img in menuPhoto = img; suggest() }.ignoresSafeArea()
         }
     }
 

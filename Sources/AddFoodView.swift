@@ -29,7 +29,7 @@ struct AddFoodView: View {
     private var iso: String { Parse.isoString(day) }
     private var isToday: Bool { iso == Parse.isoString(Date()) }
 
-    enum Mode: String, CaseIterable { case describe = "Describe", photo = "Photo", barcode = "Barcode", recent = "Recent", favourites = "Favourites", quick = "Quick" }
+    enum Mode: String, CaseIterable { case describe = "Describe", search = "Search", photo = "Photo", barcode = "Barcode", recent = "Recent", favourites = "Favourites", drinks = "Drinks", quick = "Quick" }
 
     @Environment(\.dismiss) private var dismiss
     @State private var mode: Mode = .describe
@@ -53,6 +53,9 @@ struct AddFoodView: View {
     @State private var code = ""
     // lists
     @State private var recent: [FoodItem] = []
+    @State private var searchText = ""
+    @State private var searchResults: [FoodItem] = []
+    @State private var searched = false
     @State private var favourites: [FoodItem] = []
     // quick
     @State private var qName = ""
@@ -110,6 +113,8 @@ struct AddFoodView: View {
                 case .recent: listSection(recent, empty: "Loading recent foods…", load: loadRecent)
                 case .favourites: listSection(favourites, empty: "No favourites yet.", load: loadFavourites)
                 case .quick: quickSection
+                case .search: searchSection
+                case .drinks: drinksSections
                 }
 
                 if busy { Section { HStack { ProgressView(); Text("Working…") } } }
@@ -229,6 +234,63 @@ struct AddFoodView: View {
             }
         }
         .task { if items.isEmpty { await load() } }
+    }
+
+    private var searchSection: some View {
+        Section {
+            HStack {
+                TextField("e.g. Warburtons crumpet", text: $searchText)
+                    .submitLabel(.search)
+                    .onSubmit { searchFoods() }
+                Button("Search") { searchFoods() }.disabled(searchText.count < 2 || busy)
+            }
+            if searched && searchResults.isEmpty && !busy { Text("Nothing found. Try fewer words, or the brand name.").foregroundStyle(.secondary) }
+            ForEach(searchResults) { it in
+                Button { add([it]) } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(it.name).foregroundStyle(.primary)
+                            Text("\(amountText(it)) · \(Int(it.per.cals)) kcal per 100 g").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        DensityChip(cals: it.per.cals, pro: it.per.pro, fib: it.per.fib)
+                        Image(systemName: "plus.circle").foregroundStyle(.tint)
+                    }
+                }
+            }
+        } footer: {
+            Text("Searches UK products on Open Food Facts. Check the amount in the list below before saving.")
+        }
+    }
+
+    @ViewBuilder private var drinksSections: some View {
+        Section {
+            ForEach(Drinks.alcohol) { d in drinkRow(d) }
+        } header: { Text("Alcohol") } footer: {
+            Text("The UK guideline is no more than 14 units a week. Units this week show on Today.")
+        }
+        Section("Other drinks") {
+            ForEach(Drinks.other) { d in drinkRow(d) }
+        }
+    }
+
+    private func drinkRow(_ d: Drinks.Drink) -> some View {
+        Button { add([.quick(name: d.logName, cals: d.cals, pro: 0, fib: 0)]) } label: {
+            HStack {
+                Text(d.name).foregroundStyle(.primary)
+                Spacer()
+                if let u = d.units { Text(String(format: "%.1f u", u)).font(.caption).foregroundStyle(.secondary) }
+                Text("\(Int(d.cals)) kcal").foregroundStyle(.secondary)
+                Image(systemName: "plus.circle").foregroundStyle(.tint)
+            }
+        }
+    }
+
+    private func searchFoods() {
+        run {
+            searchResults = try await API.call("searchFoods", [searchText], as: [FoodItem].self)
+            searched = true
+        }
     }
 
     private var quickSection: some View {
