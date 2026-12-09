@@ -389,6 +389,7 @@ function __saveProfile(profileJson) {
   ensureProfileHeaders_();
   if (p.goalWeight !== undefined) sheet.getRange('K2').setValue(p.goalWeight === null ? '' : p.goalWeight);
   if (p.deficit !== undefined) sheet.getRange('L2').setValue(p.deficit);
+  if (p.plan !== undefined) savePlan_(p);
   try { calculateTargets(); } catch (e) {}
   __saveStore();
   return true;

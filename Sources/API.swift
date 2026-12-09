@@ -159,8 +159,24 @@ struct UserData: Decodable {
     let weekly: Weekly?
     let goal: Goal?
     let geminiConfigured: Bool?
+    let plan: Plan?
+    let targetSteps: Double?
+    let water: Water?
+    let workouts: [WorkoutLite]?
+
+    struct WorkoutLite: Decodable { let type: String?; let mins: Double? }
 
     var dayTarget: Double { exercise?.total ?? targetCalories ?? 0 }
+
+    struct Plan: Decodable {
+        let key: String?
+        let pace: String?
+        let label: String?
+        let deficit: Double?
+        let band: Band?
+        struct Band: Decodable { let low: Double; let high: Double; let centre: Double?; let status: String? }
+    }
+    struct Water: Decodable { let ml: Double; let target: Double }
 
     struct Exercise: Decodable {
         let mode: String?
@@ -285,6 +301,11 @@ struct ServerSettings: Decodable {
     let deficit: Double?
     let exerciseMode: String?
     let exercisePct: Double?
+    let plan: String?
+    let pace: String?
+    let waterTarget: Double?
+    let stepTarget: Double?
+    let defaultWater: Double?
     let geminiConfigured: Bool?
     let geminiModel: String?
     let webhookUrl: String?

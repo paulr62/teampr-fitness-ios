@@ -277,6 +277,9 @@ struct FoodTab: View {
 
                 Section {
                     Button { creating = true } label: { Label("New recipe", systemImage: "square.and.pencil") }
+                    NavigationLink { RecipeLibraryView { Task { await load() } } } label: {
+                        Label("Recipe library: fakeaways, treats, family meals", systemImage: "books.vertical")
+                    }
                     NavigationLink { RecipePhotoImportView { Task { await load() } } } label: {
                         Label("Import a recipe from a photo", systemImage: "camera.viewfinder")
                     }

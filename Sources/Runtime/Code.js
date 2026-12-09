@@ -66,7 +66,8 @@ var SHEETS = {
   MOUNJARO: 'Mounjaro',
   SIDE_EFFECTS: 'SideEffects',
   PENS: 'MounjaroPens',
-  PLAN: 'MealPlan'
+  PLAN: 'MealPlan',
+  WATER: 'Water'
 };
 
 var HEALTH_FIELDS = [
@@ -85,6 +86,18 @@ var KCAL_PER_LB = 3500;
 var MAINT_WINDOW_DAYS = 28;                 // look-back for adaptive maintenance
 var MIN_LOGGED_KCAL = 800;                  // a day below this counts as "not fully logged"
 var DEFAULT_DEFICIT = 500;
+
+// --- Plans (UserProfile Q2 = plan, R2 = pace, S2 = water ml, T2 = step target) ---
+// lose:     moderate 500 kcal/day deficit, intense 750 (never more than 25% of maintenance)
+// maintain: no deficit, a +/- 3 lb band around your goal weight (or current trend)
+// glp1:     small 300 kcal deficit - the medicine already cuts appetite, so the
+//           focus is eating enough protein, fibre and calories to protect muscle
+// blank:    'Custom' - uses the Daily Deficit in L2, as before plans existed
+var PLAN_LABELS = { lose: 'Lose weight', maintain: 'Maintain weight', glp1: 'Support GLP-1' };
+var PLAN_DEFICITS = { moderate: 500, intense: 750 };
+var GLP1_DEFICIT = 300;
+var MAINTAIN_BAND_LBS = 3;
+var DEFAULT_STEP_TARGET = 8000;
 
 var GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
 var GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite'; // separate, usually larger free quota
@@ -185,7 +198,7 @@ function jsonOut_(obj) {
 // =====================================================================
 
 function readProfile_() {
-  var r = getSheet_(SHEETS.PROFILE).getRange('A2:P2').getValues()[0];
+  var r = getSheet_(SHEETS.PROFILE).getRange('A2:T2').getValues()[0];
   var deficitRaw = cleanNumber_(r[11]);
   var mode = String(r[14] || '').trim().toLowerCase();
   var pct = cleanNumber_(r[15]);
@@ -208,20 +221,47 @@ function readProfile_() {
     //   'off'   = normal target, nothing added
     // pct = share of the active calories added back (default 100).
     exerciseMode: mode === 'all' ? 'sedentary' : (['sedentary', 'above', 'off'].indexOf(mode) >= 0 ? mode : 'sedentary'),
-    exercisePct: pct === null ? 100 : Math.min(100, Math.max(0, pct))
+    exercisePct: pct === null ? 100 : Math.min(100, Math.max(0, pct)),
+    plan: PLAN_LABELS[String(r[16] || '').trim().toLowerCase()] ? String(r[16]).trim().toLowerCase() : '',
+    pace: String(r[17] || '').trim().toLowerCase() === 'intense' ? 'intense' : 'moderate',
+    waterMl: cleanNumber_(r[18]),
+    stepTarget: cleanNumber_(r[19])
   };
+}
+
+// What the chosen plan means for targets.
+function planOf_(profile) {
+  var key = profile.plan || '';
+  var o = { key: key, pace: profile.pace, label: 'Custom', deficit: profile.deficit,
+            proteinPerLb: 0.8, fibrePer1000: 14 };
+  if (key === 'lose') { o.deficit = PLAN_DEFICITS[profile.pace]; o.label = PLAN_LABELS.lose + ' (' + profile.pace + ')'; }
+  else if (key === 'maintain') { o.deficit = 0; o.label = PLAN_LABELS.maintain; o.proteinPerLb = 0.7; }
+  else if (key === 'glp1') { o.deficit = GLP1_DEFICIT; o.label = PLAN_LABELS.glp1; o.fibrePer1000 = 16; }
+  return o;
+}
+
+// Daily water: 30 ml per kg, between 1.5 and 3 litres, to the nearest 250 ml.
+function waterTarget_(profile, weightLbs) {
+  if (profile.waterMl && profile.waterMl >= 500) return Math.round(profile.waterMl);
+  var kg = (weightLbs || profile.weightLbs || 160) / 2.20462;
+  return Math.min(3000, Math.max(1500, Math.round(kg * 30 / 250) * 250));
+}
+
+function stepTarget_(profile) {
+  return profile.stepTarget && profile.stepTarget >= 1000 ? Math.round(profile.stepTarget) : DEFAULT_STEP_TARGET;
 }
 
 function ensureProfileHeaders_() {
   var sheet = getSheet_(SHEETS.PROFILE);
-  var headers = sheet.getRange('K1:P1').getValues()[0];
+  var headers = sheet.getRange('K1:T1').getValues()[0];
   var wanted = ['Goal Weight (lbs)', 'Daily Deficit (kcal)', 'Maintenance (est.)', 'Maintenance Source',
-                'Exercise Calories (sedentary/above/off)', 'Exercise Calories %'];
+                'Exercise Calories (sedentary/above/off)', 'Exercise Calories %',
+                'Plan (lose/maintain/glp1)', 'Pace (moderate/intense)', 'Water Target (ml)', 'Step Target'];
   var changed = false;
   for (var i = 0; i < wanted.length; i++) {
     if (!headers[i]) { headers[i] = wanted[i]; changed = true; }
   }
-  if (changed) sheet.getRange('K1:P1').setValues([headers]);
+  if (changed) sheet.getRange('K1:T1').setValues([headers]);
   if (sheet.getRange('L2').getValue() === '') sheet.getRange('L2').setValue(DEFAULT_DEFICIT);
 }
 
@@ -390,7 +430,10 @@ function computeTargets_(profile, daily, calsByIso, healthMap) {
   var formula = bmr * profile.activity;
   var yesterday = shiftIso_(todayIso_(), -1); // today's log is still incomplete
   var m = estimateMaintenance_(daily, calsByIso, yesterday, formula);
-  m.deficit = profile.deficit;
+  var plan = planOf_(profile);
+  var deficit = plan.deficit;
+  if (plan.key && m.maintenance) deficit = Math.min(deficit, Math.round(m.maintenance * 0.25));
+  m.deficit = deficit;
   m.bmr = Math.round(bmr);
   m.mode = profile.exerciseMode;
 
@@ -427,15 +470,18 @@ function computeTargets_(profile, daily, calsByIso, healthMap) {
   var floor = (g === 'male') ? 1500 : 1200;
   // In sofa-day mode the safety minimum is applied to the day's total (base +
   // activity) in getUserData, so active days keep the full deficit.
-  var raw = Math.round(base - profile.deficit);
+  var raw = Math.round(base - deficit);
   var target = profile.exerciseMode === 'sedentary' ? raw : Math.max(floor, raw);
   m.floor = floor;
   m.floorApplied = profile.exerciseMode !== 'sedentary' && raw < floor;
 
   return {
     targetCalories: target,
-    targetProtein: Math.round(weight * 0.8),
-    targetFiber: Math.round((Math.max(floor, target) / 1000) * 14),
+    targetProtein: Math.round(weight * plan.proteinPerLb),
+    targetFiber: Math.round((Math.max(floor, target) / 1000) * plan.fibrePer1000),
+    targetSteps: stepTarget_(profile),
+    targetWater: waterTarget_(profile, weight),
+    plan: { key: plan.key, pace: plan.pace, label: plan.label, deficit: deficit },
     maintenance: m,
     basisWeight: round1_(weight)
   };
@@ -630,7 +676,7 @@ var API_FUNCTIONS = {
   askMounjaro: askMounjaro, createMounjaroReport: createMounjaroReport,
   askCoach: askCoach, suggestMeals: suggestMeals,
   getMealPlan: getMealPlan, createMealPlan: createMealPlan, saveShoppingTicks: saveShoppingTicks,
-  importRecipe: importRecipe, readWeightImage: readWeightImage,
+  importRecipe: importRecipe, readWeightImage: readWeightImage, addWater: addWater,
   ingestHealth: function(p) { return ingestHealthPayload_(p || {}); }
 };
 
@@ -933,6 +979,16 @@ function getUserData(dateString) {
     }
   }
 
+  // --- Plan: the maintain band ---
+  var plan = targets ? targets.plan : planOf_(profile);
+  if (plan.key === 'maintain') {
+    var centre = profile.goalWeight || trendNow;
+    if (centre) {
+      plan.band = { low: round1_(centre - MAINTAIN_BAND_LBS), high: round1_(centre + MAINTAIN_BAND_LBS), centre: round1_(centre) };
+      if (trendNow !== null) plan.band.status = trendNow > plan.band.high ? 'above' : (trendNow < plan.band.low ? 'below' : 'in');
+    }
+  }
+
   // --- Health ---
   var health = healthMap[iso] || blankHealth_();
   // Body fat is only measured on weigh-in days, so show the most recent reading.
@@ -957,6 +1013,9 @@ function getUserData(dateString) {
     targetProtein: targets ? targets.targetProtein : round1_(profile.storedPro),
     targetFiber: targets ? targets.targetFiber : round1_(profile.storedFib),
     maintenance: targets ? targets.maintenance : null,
+    plan: plan,
+    targetSteps: stepTarget_(profile),
+    water: { ml: readWaterMap_()[iso] || 0, target: waterTarget_(profile, trendNow) },
     consumedCalories: Math.round(eatenCals),
     consumedProtein: round1_(eatenPro),
     consumedFiber: round1_(eatenFib),
@@ -2697,7 +2756,9 @@ function getProgress() {
   var latest = series.length ? series[series.length - 1] : null;
   var current = lastTrend ? lastTrend.trend : (latest ? latest.weight : null);
   var start = profile.startWeight || (peak ? peak.weight : null);
-  if (current === null || start === null) return { empty: true };
+  var ach = null;
+  try { ach = achievements_(profile, series, daily, logData, calsByIso, healthMap, today); } catch (e) { console.warn(e.message); }
+  if (current === null || start === null) return { empty: true, achievements: ach };
 
   var goal = profile.goalWeight;
   var lost = start - current;
@@ -2800,7 +2861,8 @@ function getProgress() {
     milestones: marks,
     next: next,
     streaks: { weighIn: streaks_(weighSet, today), food: streaks_(foodSet, today) },
-    composition: composition
+    composition: composition,
+    achievements: ach
   };
 }
 
@@ -3260,6 +3322,11 @@ function getSettings() {
     deficit: profile.deficit,
     exerciseMode: profile.exerciseMode,
     exercisePct: profile.exercisePct,
+    plan: profile.plan,
+    pace: profile.pace,
+    waterTarget: profile.waterMl,
+    stepTarget: profile.stepTarget,
+    defaultWater: waterTarget_({ weightLbs: profile.weightLbs }, profile.weightLbs),
     geminiConfigured: !!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY'),
     geminiModel: currentGeminiModel_(),
     webhookUrl: url
@@ -3284,8 +3351,159 @@ function saveSettings(settings) {
   var sheet = getSheet_(SHEETS.PROFILE);
   sheet.getRange('K2:L2').setValues([[goal === null ? '' : goal, Math.round(deficit)]]);
   sheet.getRange('O2:P2').setValues([[mode, pct]]);
+  if (settings.plan !== undefined) savePlan_(settings);
   try { calculateTargets(); } catch (e) {}
   return getSettings();
+}
+
+// Writes plan, pace, water and step targets (UserProfile Q2:T2). Blank = default.
+function savePlan_(settings) {
+  var plan = String(settings.plan || '').toLowerCase();
+  if (plan && !PLAN_LABELS[plan]) throw new Error('Unknown plan: ' + settings.plan);
+  var pace = String(settings.pace || 'moderate').toLowerCase() === 'intense' ? 'intense' : 'moderate';
+  var water = cleanNumber_(settings.waterTarget), steps = cleanNumber_(settings.stepTarget);
+  if (water !== null && (water < 500 || water > 6000)) throw new Error('Water target should be between 500 and 6000 ml.');
+  if (steps !== null && (steps < 1000 || steps > 50000)) throw new Error('Step target should be between 1,000 and 50,000.');
+  ensureProfileHeaders_();
+  getSheet_(SHEETS.PROFILE).getRange('Q2:T2').setValues([[plan, pace,
+    water === null ? '' : Math.round(water), steps === null ? '' : Math.round(steps)]]);
+}
+
+// =====================================================================
+// WATER
+// =====================================================================
+
+function readWaterMap_() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.WATER);
+  var map = {};
+  if (!sheet || sheet.getLastRow() < 2) return map;
+  var data = sheet.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) {
+    var iso = toIso_(data[i][0]);
+    if (iso) map[iso] = toNumber_(data[i][1]);
+  }
+  return map;
+}
+
+// Adds (or with a negative amount, takes away) water for a day. Returns the day's total.
+function addWater(ml, dateString) {
+  var iso = inputIso_(dateString);
+  var add = cleanNumber_(ml);
+  if (add === null || Math.abs(add) > 5000) throw new Error('Water amount should be up to 5000 ml.');
+  var sheet = getOrCreateSheet_(SHEETS.WATER, ['Date', 'Ml', 'Updated']);
+  var data = sheet.getDataRange().getValues();
+  var row = -1, cur = 0;
+  for (var i = data.length - 1; i >= 1; i--) {
+    if (toIso_(data[i][0]) === iso) { row = i + 1; cur = toNumber_(data[i][1]); break; }
+  }
+  var total = Math.max(0, Math.min(10000, Math.round(cur + add)));
+  if (row === -1) {
+    sheet.appendRow([isoToDate_(iso), total, new Date()]);
+    sheet.getRange(sheet.getLastRow(), 1).setNumberFormat('dd/mm/yyyy');
+  } else {
+    sheet.getRange(row, 2, 1, 2).setValues([[total, new Date()]]);
+  }
+  return { iso: iso, ml: total };
+}
+
+// =====================================================================
+// ACHIEVEMENTS: daily goals, streaks and badges (Progress tab)
+// =====================================================================
+
+function achievements_(profile, series, daily, logData, calsByIso, healthMap, today) {
+  var t = computeTargets_(profile, daily, calsByIso, healthMap);
+  var water = readWaterMap_();
+  var workouts = readWorkouts_();
+  var workoutSet = {}, weighSet = {};
+  workouts.forEach(function(w) { workoutSet[w.iso] = true; });
+  series.forEach(function(s) { weighSet[s.iso] = true; });
+
+  var totals = {};
+  for (var i = 1; i < logData.length; i++) {
+    if (String(logData[i][2] || '') === STEPS_ROW_NAME) continue;
+    var iso = toIso_(logData[i][0]);
+    if (!iso) continue;
+    var o = totals[iso] || (totals[iso] = { c: 0, p: 0, f: 0 });
+    o.c += Math.max(0, toNumber_(logData[i][3]));
+    o.p += Math.max(0, toNumber_(logData[i][4]));
+    o.f += Math.max(0, toNumber_(logData[i][5]));
+  }
+
+  var stepGoal = stepTarget_(profile);
+  var waterGoal = waterTarget_(profile, t ? t.basisWeight : null);
+  var KEYS = ['calories', 'protein', 'fibre', 'steps', 'water', 'workout'];
+  var sets = {};
+  KEYS.forEach(function(k) { sets[k] = {}; });
+  var days = [];
+  for (var d = 89; d >= 0; d--) {
+    var iso2 = shiftIso_(today, -d);
+    var tot = totals[iso2] || { c: 0, p: 0, f: 0 };
+    var logged = tot.c >= MIN_LOGGED_KCAL;
+    var h = healthMap[iso2] || {};
+    var hit = { iso: iso2, logged: logged, calories: false, protein: false, fibre: false,
+                steps: h.steps !== null && h.steps !== undefined && h.steps >= stepGoal,
+                water: (water[iso2] || 0) >= waterGoal,
+                workout: !!workoutSet[iso2], weighIn: !!weighSet[iso2] };
+    if (t && logged) {
+      var ex = exerciseCalories_(profile, healthMap, iso2);
+      var dayTarget = Math.max(t.maintenance.floor || 0, t.targetCalories + ex.bonus);
+      hit.calories = tot.c <= dayTarget + 50 && (t.plan.key !== 'glp1' || tot.c >= (t.maintenance.floor || 0));
+      hit.protein = tot.p >= t.targetProtein * 0.9;
+      hit.fibre = tot.f >= t.targetFiber * 0.9;
+    }
+    KEYS.forEach(function(k) { if (hit[k]) sets[k][iso2] = true; });
+    days.push(hit);
+  }
+  var week = days.slice(-7);
+  var streaks = {};
+  KEYS.forEach(function(k) { streaks[k] = streaks_(sets[k], today); });
+  var weekScore = 0;
+  week.forEach(function(w) { KEYS.forEach(function(k) { if (w[k]) weekScore++; }); });
+
+  // Badges
+  var foodSet = {};
+  Object.keys(calsByIso).forEach(function(iso3) { if (calsByIso[iso3] >= MIN_LOGGED_KCAL) foodSet[iso3] = true; });
+  var foodBest = streaks_(foodSet, today).best, weighBest = streaks_(weighSet, today).best;
+  var maxSteps = 0;
+  Object.keys(healthMap).forEach(function(k) { var s = healthMap[k].steps; if (s > maxSteps) maxSteps = s; });
+  var start = profile.startWeight, current = daily.length ? daily[daily.length - 1].trend : null;
+  if (!start) series.forEach(function(s) { if (!start || s.weight > start) start = s.weight; });
+  var lost = start && current ? start - current : 0;
+  var waterDays = Object.keys(water).filter(function(k) { return water[k] >= waterGoal; }).length;
+
+  function b(id, icon, title, detail, earned) { return { id: id, icon: icon, title: title, detail: detail, earned: !!earned }; }
+  var badges = [
+    b('first-weigh', '⚖️', 'First weigh-in', 'Log your first weight', series.length > 0),
+    b('weigh-7', '📅', 'Week of weigh-ins', 'Weigh in 7 days running', weighBest >= 7),
+    b('log-7', '📝', 'Logging habit', 'Log your food 7 days running', foodBest >= 7),
+    b('log-30', '🗓️', 'Month of logging', 'Log your food 30 days running', foodBest >= 30),
+    b('log-100', '💯', 'Logging legend', 'Log your food 100 days running', foodBest >= 100),
+    b('cal-7', '🎯', 'On target week', 'Hit your calorie target 7 days running', streaks.calories.best >= 7),
+    b('protein-7', '💪', 'Protein pro', 'Hit protein 7 days running', streaks.protein.best >= 7),
+    b('fibre-7', '🥦', 'Fibre fan', 'Hit fibre 7 days running', streaks.fibre.best >= 7),
+    b('steps-10k', '👟', '10k day', 'Walk 10,000 steps in a day', maxSteps >= 10000),
+    b('steps-7', '🚶', 'Step streak', 'Hit your step target 7 days running', streaks.steps.best >= 7),
+    b('water-7', '💧', 'Hydrated', 'Hit your water target 7 days running', streaks.water.best >= 7),
+    b('water-30', '🌊', 'Water habit', 'Hit your water target on 30 days', waterDays >= 30),
+    b('workouts-10', '🏋️', '10 workouts', 'Log 10 workouts', workouts.length >= 10),
+    b('workouts-50', '🏆', '50 workouts', 'Log 50 workouts', workouts.length >= 50),
+    b('lost-5', '⭐', 'First 5 lb', 'Trend weight down 5 lb', lost >= 5),
+    b('lost-14', '🪨', 'A stone down', 'Trend weight down 14 lb', lost >= 14),
+    b('lost-28', '🔥', 'Two stone down', 'Trend weight down 28 lb', lost >= 28),
+    b('lost-42', '🚀', 'Three stone down', 'Trend weight down 42 lb', lost >= 42),
+    b('goal', '🥇', 'Goal reached', 'Reach your goal weight', profile.goalWeight && current !== null && current <= profile.goalWeight + 0.5)
+  ];
+
+  return {
+    week: week,
+    weekScore: weekScore,
+    weekMax: KEYS.length * 7,
+    streaks: streaks,
+    badges: badges,
+    earned: badges.filter(function(x) { return x.earned; }).length,
+    targets: { steps: stepGoal, water: waterGoal,
+               protein: t ? t.targetProtein : null, fibre: t ? t.targetFiber : null }
+  };
 }
 
 // =====================================================================

@@ -16,6 +16,7 @@ struct ProfileDraft {
     var goalLb = ""
     var activity = 1.2
     var mounjaro = false
+    var plan = PlanChoice()
 
     var age: Int { Calendar.current.dateComponents([.year], from: birthday, to: Date()).year ?? 0 }
 
@@ -48,7 +49,8 @@ struct ProfileDraft {
     var sheetProfile: [String: Any] {
         let h = totalInches ?? 0
         var p: [String: Any] = ["feet": floor(h / 12), "inches": round1(h - floor(h / 12) * 12), "gender": sex,
-                                "activity": activity, "age": age, "deficit": 500]
+                                "activity": activity, "age": age, "deficit": 500,
+                                "plan": plan.plan, "pace": plan.pace]
         if let w = weightLbs { p["weightLbs"] = round1(w); p["startWeight"] = round1(w) }
         p["goalWeight"] = goalLbs.map { round1($0) } ?? NSNull()
         return p
@@ -197,6 +199,11 @@ struct OnboardingView: View {
         Form {
             ProfileFields(d: $draft)
             Section {
+                PlanPicker(choice: $draft.plan)
+            } header: { Text("Choose your plan") } footer: {
+                Text("You can change plan at any time in Settings.")
+            }
+            Section {
                 Toggle("Track Mounjaro injections", isOn: $draft.mounjaro)
             } footer: {
                 Text("Adds Mounjaro under More: doses, side effects, pen costs and a report for your doctor. You can turn it on or off later in Settings.")
@@ -210,6 +217,7 @@ struct OnboardingView: View {
         }
         .navigationTitle("Your details")
         .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { step = 0 } } }
+        .onChange(of: draft.plan.plan) { _, p in if p == "glp1" { draft.mounjaro = true } }
     }
 
     private var ai: some View {
@@ -303,6 +311,8 @@ struct ProfileEditView: View {
         var p = draft.sheetProfile
         p.removeValue(forKey: "startWeight")
         p.removeValue(forKey: "deficit")
+        p.removeValue(forKey: "plan")   // plan is changed in Settings
+        p.removeValue(forKey: "pace")
         p.removeValue(forKey: "weightLbs") // weight comes from weigh-ins once you have them
         Task {
             do {

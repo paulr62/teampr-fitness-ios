@@ -29,6 +29,43 @@ struct ProgressData: Decodable {
     let next: Milestone?
     let streaks: Streaks?
     let composition: Composition?
+    let achievements: Achievements?
+
+    struct Achievements: Decodable {
+        let week: [Day]
+        let weekScore: Int
+        let weekMax: Int
+        let streaks: [String: Streak]
+        let badges: [Badge]
+        let earned: Int
+        struct Day: Decodable, Identifiable {
+            let iso: String
+            let calories: Bool
+            let protein: Bool
+            let fibre: Bool
+            let steps: Bool
+            let water: Bool
+            let workout: Bool
+            var id: String { iso }
+            func hit(_ key: String) -> Bool {
+                switch key {
+                case "calories": return calories
+                case "protein": return protein
+                case "fibre": return fibre
+                case "steps": return steps
+                case "water": return water
+                default: return workout
+                }
+            }
+        }
+        struct Badge: Decodable, Identifiable {
+            let id: String
+            let icon: String
+            let title: String
+            let detail: String
+            let earned: Bool
+        }
+    }
 
     struct Peak: Decodable { let weight: Double; let iso: String }
     struct Milestone: Decodable, Identifiable {
@@ -146,6 +183,10 @@ struct ProgressTab: View {
                     Section { summary(p) }
                 }
 
+                if let a = progress?.achievements {
+                    RewardsSection(a: a)
+                }
+
                 Section {
                     Picker("Range", selection: $range) {
                         Text("30 d").tag(30); Text("90 d").tag(90); Text("1 y").tag(365); Text("All").tag(0)
@@ -175,6 +216,13 @@ struct ProgressTab: View {
                     Section("Streaks") {
                         LabeledContent("Weigh-ins", value: "\(s.weighIn.current) days (best \(s.weighIn.best))")
                         LabeledContent("Food logged", value: "\(s.food.current) days (best \(s.food.best))")
+                        if let a = progress?.achievements {
+                            ForEach(RewardsSection.goals, id: \.key) { g in
+                                if let st = a.streaks[g.key] {
+                                    LabeledContent(g.title, value: "\(st.current) days (best \(st.best))")
+                                }
+                            }
+                        }
                     }
                 }
 

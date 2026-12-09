@@ -90,6 +90,52 @@ struct TeamPRShortcuts: AppShortcutsProvider {
                     phrases: ["Send health data to \(.applicationName)"],
                     shortTitle: "Send health data",
                     systemImageName: "heart.text.square")
+        AppShortcut(intent: GetLatestWeighInIntent(),
+                    phrases: ["Get my latest weigh-in from \(.applicationName)"],
+                    shortTitle: "Get latest weigh-in",
+                    systemImageName: "scalemass")
+    }
+}
+
+// MARK: - Copy weigh-ins back to Apple Health
+
+enum WeighInValue: String, AppEnum {
+    case weightKg, weightLb, bodyFat
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Weigh-in value"
+    static var caseDisplayRepresentations: [WeighInValue: DisplayRepresentation] = [
+        .weightKg: "Weight (kg)", .weightLb: "Weight (lb)", .bodyFat: "Body fat %",
+    ]
+}
+
+/// Returns your latest weigh-in so a Shortcut can log it in Apple Health
+/// (free sideloading can't write to Health directly). Returns 0 when there's nothing to copy.
+struct GetLatestWeighInIntent: AppIntent {
+    static var title: LocalizedStringResource = "Get latest weigh-in from PR Weight and Fitness"
+    static var description = IntentDescription(
+        "Gives your latest weight or body fat from PR Weight and Fitness, for copying into Apple Health. Gives 0 when there isn't one (for today, if Only today's is on).")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Value", default: .weightKg) var value: WeighInValue
+    @Parameter(title: "Only today's", default: true) var onlyToday: Bool
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Get \(\.$value) from PR Weight and Fitness") { \.$onlyToday }
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Double> {
+        let today = Parse.isoString(Date())
+        let d = try await API.call("getUserData", [today], as: UserData.self)
+        switch value {
+        case .bodyFat:
+            guard let bf = d.bodyFatLatest, !onlyToday || bf.iso == today else { return .result(value: 0) }
+            return .result(value: bf.value)
+        case .weightKg, .weightLb:
+            guard let lb = d.weight?.latest, let iso = d.weight?.latestDate, !onlyToday || iso == today else {
+                return .result(value: 0)
+            }
+            return .result(value: value == .weightKg ? (lb / 2.20462 * 100).rounded() / 100 : lb)
+        }
     }
 }
 

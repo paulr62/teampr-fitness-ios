@@ -9,6 +9,10 @@ struct SettingsView: View {
     @State private var deficit = ""
     @State private var exerciseMode = "sedentary"
     @State private var exercisePct = 100.0
+    @State private var plan = PlanChoice(plan: "", pace: "moderate")
+    @State private var steps = ""
+    @State private var water = ""
+    @State private var defaultWater = 2500.0
     @State private var busy = false
     @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
     @AppStorage("onboardingDone") private var onboarded = true
@@ -37,14 +41,29 @@ struct SettingsView: View {
             }
 
             if server != nil {
+                Section {
+                    PlanPicker(choice: $plan)
+                } header: { Text("Your plan") } footer: {
+                    Text("Changing plan recalculates your calorie, protein and fibre targets straight away. Press Save targets below.")
+                }
                 Section("Targets") {
                     HStack {
-                        Text("Goal weight")
+                        Text(plan.plan == "maintain" ? "Weight to maintain" : "Goal weight")
                         TextField("lb", text: $goal).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
+                    if plan.plan.isEmpty {
+                        HStack {
+                            Text("Daily deficit")
+                            TextField("kcal", text: $deficit).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        }
+                    }
                     HStack {
-                        Text("Daily deficit")
-                        TextField("kcal", text: $deficit).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        Text("Daily steps")
+                        TextField("8000", text: $steps).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                    }
+                    HStack {
+                        Text("Water (ml)")
+                        TextField("\(Int(defaultWater))", text: $water).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                     Picker("Exercise calories", selection: $exerciseMode) {
                         Text("Sofa-day base + all activity").tag("sedentary")
@@ -116,12 +135,17 @@ struct SettingsView: View {
         deficit = s.deficit.map { String(Int($0)) } ?? "500"
         exerciseMode = s.exerciseMode ?? "sedentary"
         exercisePct = s.exercisePct ?? 100
+        plan = PlanChoice(plan: s.plan ?? "", pace: s.pace ?? "moderate")
+        steps = s.stepTarget.map { String(Int($0)) } ?? ""
+        water = s.waterTarget.map { String(Int($0)) } ?? ""
+        defaultWater = s.defaultWater ?? 2500
     }
 
     private func saveTargets() {
         busy = true
         let body: [String: Any] = ["goalWeight": goal, "deficit": deficit, "exerciseMode": exerciseMode,
-                                   "exercisePct": exercisePct]
+                                   "exercisePct": exercisePct, "plan": plan.plan, "pace": plan.pace,
+                                   "stepTarget": steps, "waterTarget": water]
         Task {
             defer { busy = false }
             do {
@@ -144,7 +168,9 @@ struct MoreView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Food") {
+                Section("Get fit and learn") {
+                    NavigationLink { WorkoutPlanView() } label: { Label("Workouts", systemImage: "dumbbell") }
+                    NavigationLink { LearnView() } label: { Label("Learn", systemImage: "graduationcap") }
                     Button { sheet = .coach } label: { Label("Ask my coach", systemImage: "bubble.left.and.text.bubble.right") }
                 }
                 if showMounjaro {

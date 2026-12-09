@@ -44,6 +44,15 @@ final class TodayModel: ObservableObject {
 
     var isToday: Bool { iso == Parse.isoString(Date()) }
 
+    func jump(to date: Date) {
+        let next = min(Parse.isoString(date), Parse.isoString(Date()))
+        guard next != iso else { return }
+        iso = next
+        followsToday = next == Parse.isoString(Date())
+        data = nil
+        Task { await load() }
+    }
+
     func goToToday() {
         iso = Parse.isoString(Date())
         followsToday = true
@@ -64,14 +73,12 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
-                BrandHeader(subtitle: (AppPrefs.name.isEmpty ? "" : "Hi \(AppPrefs.name) · ") + (model.isToday ? "Today" : title))
-                if !model.isToday {
-                    Section {
-                        Button { model.goToToday() } label: {
-                            Label("You're viewing \(title). Back to today", systemImage: "calendar.badge.exclamationmark")
-                        }
-                    }
+                BrandHeader(subtitle: AppPrefs.name.isEmpty ? "" : "Hi \(AppPrefs.name)")
+                Section {
+                    DateBar(iso: model.iso, isToday: model.isToday,
+                            onShift: { model.shift($0) }, onPick: { model.jump(to: $0) }, onToday: { model.goToToday() })
                 }
+                .listRowBackground(model.isToday ? Color.brandCard : Color.orange.opacity(0.18))
                 if let e = model.error {
                     Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
@@ -79,11 +86,24 @@ struct TodayView: View {
                     if model.loading {
                         HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Updating from your sheet…").font(.footnote).foregroundStyle(.secondary) }
                     }
-                    Section { CalorieSummary(data: d) }
+                    Section {
+                        CalorieSummary(data: d)
+                    } footer: {
+                        planNote(d)
+                    }
+                    Section("Today's goals") { goalsCard(d) }
                     Section("Weight") { weightCard(d) }
                     Section("Activity & recovery") { healthCard(d) }
                     ForEach(FoodRules.meals, id: \.self) { meal in
                         mealSection(meal, d)
+                    }
+                    Section {
+                        let tip = Learn.tip(for: model.iso)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Tip of the day", systemImage: "lightbulb").font(.caption.weight(.bold)).foregroundStyle(Color.brand)
+                            Text(tip)
+                        }
+                        NavigationLink { LearnView() } label: { Text("More in Learn").font(.callout) }
                     }
                 } else if model.loading {
                     Section { HStack { Spacer(); ProgressView(); Spacer() } }
@@ -92,15 +112,6 @@ struct TodayView: View {
             .brandedList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { model.shift(-1) } label: { Image(systemName: "chevron.left") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.shift(1) } label: { Image(systemName: "chevron.right") }
-                        .disabled(model.isToday)
-                }
-            }
             .refreshable { await model.load() }
             .task { if model.data == nil { await model.load() } }
             .onChange(of: scenePhase) { _, phase in
@@ -178,6 +189,79 @@ struct TodayView: View {
         }
     }
 
+    // MARK: Plan and goals
+
+    @ViewBuilder private func planNote(_ d: UserData) -> some View {
+        if let p = d.plan, let label = p.label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Plan: \(label)" + ((p.deficit ?? 0) > 0 ? " · \(Int(p.deficit!)) kcal deficit" : ""))
+                if p.key == "maintain", let b = p.band {
+                    Text(String(format: "Your band: %.0f–%.0f lb. ", b.low, b.high) + bandText(b.status))
+                }
+                if p.key == "glp1" {
+                    let floor = d.exercise?.floor ?? 0
+                    if model.isToday && floor > 0 && d.consumedCalories < floor && Calendar.current.component(.hour, from: Date()) >= 18 {
+                        Text("You've had \(Int(d.consumedCalories)) kcal so far. On GLP-1 medicine, try to reach at least \(Int(floor)) kcal, with protein first.")
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("Protein first at every meal, and drink plenty of water.")
+                    }
+                }
+            }
+        }
+    }
+
+    private func bandText(_ status: String?) -> String {
+        switch status {
+        case "above": return "Your trend is above it: ease back a little for a week or two."
+        case "below": return "Your trend is below it: you can eat a little more."
+        case "in": return "You're inside it. 👍"
+        default: return ""
+        }
+    }
+
+    @ViewBuilder private func goalsCard(_ d: UserData) -> some View {
+        let steps = d.health?.steps ?? 0
+        let stepGoal = d.targetSteps ?? 8000
+        let workedOut = !(d.workouts ?? []).isEmpty
+        let logged = d.consumedCalories >= 800
+        HStack(spacing: 4) {
+            GoalRing(icon: "flame", label: "Calories", value: "\(Int(d.consumedCalories))",
+                     progress: d.dayTarget > 0 ? d.consumedCalories / d.dayTarget : 0,
+                     done: logged && d.consumedCalories <= d.dayTarget + 50, over: d.consumedCalories > d.dayTarget + 50)
+            GoalRing(icon: "bolt.heart", label: "Protein", value: "\(Int(d.consumedProtein))g",
+                     progress: d.consumedProtein / max(1, d.targetProtein ?? 1), done: d.consumedProtein >= (d.targetProtein ?? 0) * 0.9)
+            GoalRing(icon: "leaf", label: "Fibre", value: "\(Int(d.consumedFiber))g",
+                     progress: d.consumedFiber / max(1, d.targetFiber ?? 1), done: d.consumedFiber >= (d.targetFiber ?? 0) * 0.9)
+        }
+        HStack(spacing: 4) {
+            GoalRing(icon: "figure.walk", label: "Steps", value: steps >= 1000 ? String(format: "%.1fk", steps / 1000) : "\(Int(steps))",
+                     progress: steps / max(1, stepGoal), done: steps >= stepGoal)
+            GoalRing(icon: "drop", label: "Water", value: String(format: "%.1fL", (d.water?.ml ?? 0) / 1000),
+                     progress: (d.water?.ml ?? 0) / max(1, d.water?.target ?? 2500), done: (d.water?.ml ?? 0) >= (d.water?.target ?? 2500))
+            GoalRing(icon: "dumbbell", label: "Workout", value: workedOut ? "Done" : "–",
+                     progress: workedOut ? 1 : 0, done: workedOut)
+        }
+        HStack {
+            Image(systemName: "drop.fill").foregroundStyle(.cyan)
+            Text("\(Int(d.water?.ml ?? 0)) / \(Int(d.water?.target ?? 2500)) ml").monospacedDigit()
+            Spacer()
+            Button { addWater(-250) } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.borderless).disabled((d.water?.ml ?? 0) <= 0)
+            Button("+250") { addWater(250) }.buttonStyle(.bordered).controlSize(.small)
+            Button("+500") { addWater(500) }.buttonStyle(.bordered).controlSize(.small)
+        }
+    }
+
+    private func addWater(_ ml: Int) {
+        Task {
+            do {
+                try await API.run("addWater", [ml, model.iso])
+                await model.load()
+            } catch { model.error = error.localizedDescription }
+        }
+    }
+
     // MARK: Health
 
     @ViewBuilder private func healthCard(_ d: UserData) -> some View {
@@ -214,8 +298,11 @@ struct TodayView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(e.name).foregroundStyle(.primary)
-                            Text("\(e.time)\(e.grams.map { " · \(Int($0)) g" } ?? "") · \(String(format: "%.0f", e.pro)) g protein")
-                                .font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                DensityChip(cals: e.cals, pro: e.pro, fib: e.fib)
+                                Text("\(e.time)\(e.grams.map { " · \(Int($0)) g" } ?? "") · \(String(format: "%.0f", e.pro)) g protein")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
                         Text("\(Int(e.cals))").monospacedDigit().foregroundStyle(.primary)
@@ -285,6 +372,15 @@ struct CalorieSummary: View {
             }
             macro("Protein", data.consumedProtein, data.targetProtein ?? 0, .blue)
             macro("Fibre", data.consumedFiber, data.targetFiber ?? 0, .brown)
+            if let s = Density.score(cals: data.consumedCalories, pro: data.consumedProtein, fib: data.consumedFiber),
+               data.consumedCalories >= 200 {
+                let g = Density.grade(s)
+                HStack(spacing: 8) {
+                    DensityChip(cals: data.consumedCalories, pro: data.consumedProtein, fib: data.consumedFiber, showScore: true)
+                    Text("Food quality today: \(Density.meaning(g).lowercased())").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            }
             if let top = data.exercise?.topUp, top > 0 {
                 Text("Topped up to the \(Int(data.exercise?.floor ?? 0)) kcal safety minimum.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -405,5 +501,121 @@ struct EditEntryView: View {
                 saving = false
             }
         }
+    }
+}
+
+// MARK: - Date bar
+
+/// A big, obvious date with arrows either side. Tap the date to pick a day; swipe to move.
+struct DateBar: View {
+    let iso: String
+    let isToday: Bool
+    var onShift: (Int) -> Void
+    var onPick: (Date) -> Void
+    var onToday: () -> Void
+    @State private var picking = false
+    @State private var picked = Date()
+
+    private var date: Date { Parse.isoDate(iso) ?? Date() }
+
+    private var relative: String {
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date),
+                                                   to: Calendar.current.startOfDay(for: Date())).day ?? 0
+        switch days {
+        case 0: return "TODAY"
+        case 1: return "YESTERDAY"
+        default: return "\(days) DAYS AGO"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Button { onShift(-1) } label: {
+                    Image(systemName: "chevron.left.circle.fill").font(.system(size: 34))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Previous day")
+                Spacer()
+                Button { picked = date; picking = true } label: {
+                    VStack(spacing: 2) {
+                        Text(relative).font(.caption.weight(.heavy)).foregroundStyle(isToday ? Color.brand : .orange)
+                        Text(date.formatted(.dateTime.weekday(.wide))).font(.title2.weight(.bold)).foregroundStyle(.primary)
+                        HStack(spacing: 4) {
+                            Text(date.formatted(.dateTime.day().month(.wide).year()))
+                            Image(systemName: "calendar")
+                        }
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.borderless)
+                Spacer()
+                Button { onShift(1) } label: {
+                    Image(systemName: "chevron.right.circle.fill").font(.system(size: 34))
+                }
+                .buttonStyle(.borderless)
+                .disabled(isToday)
+                .opacity(isToday ? 0.25 : 1)
+                .accessibilityLabel("Next day")
+            }
+            if !isToday {
+                Button { onToday() } label: {
+                    Label("Back to today", systemImage: "arrow.uturn.forward").font(.callout.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+            guard abs(v.translation.width) > abs(v.translation.height) else { return }
+            if v.translation.width < -60 && !isToday { onShift(1) }
+            else if v.translation.width > 60 { onShift(-1) }
+        })
+        .sheet(isPresented: $picking) {
+            NavigationStack {
+                DatePicker("Day", selection: $picked, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .padding()
+                    .navigationTitle("Go to a day")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Today") { picking = false; onToday() } }
+                        ToolbarItem(placement: .confirmationAction) { Button("Go") { picking = false; onPick(picked) } }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+}
+
+/// A small ring for one of today's goals.
+struct GoalRing: View {
+    let icon: String
+    let label: String
+    let value: String
+    let progress: Double
+    var done = false
+    var over = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 6)
+                Circle()
+                    .trim(from: 0, to: min(1, max(0, progress)))
+                    .stroke(over ? Color.red : (done ? Color.brand : Color.brand.opacity(0.6)),
+                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: done && !over ? "checkmark" : icon)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(done && !over ? Color.brand : .secondary)
+            }
+            .frame(width: 48, height: 48)
+            Text(value).font(.caption.weight(.semibold)).monospacedDigit()
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
