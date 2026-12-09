@@ -67,7 +67,8 @@ var SHEETS = {
   SIDE_EFFECTS: 'SideEffects',
   PENS: 'MounjaroPens',
   PLAN: 'MealPlan',
-  WATER: 'Water'
+  WATER: 'Water',
+  FREEZER: 'Freezer'
 };
 
 var HEALTH_FIELDS = [
@@ -678,6 +679,9 @@ var API_FUNCTIONS = {
   getMealPlan: getMealPlan, createMealPlan: createMealPlan, saveShoppingTicks: saveShoppingTicks,
   importRecipe: importRecipe, readWeightImage: readWeightImage, addWater: addWater,
   exportCsv: exportCsv, createProgressReport: createProgressReport,
+  searchFoods: searchFoods, usualFoods: usualFoods, searchDiary: searchDiary, logFoodText: logFoodText,
+  getFreezer: getFreezer, addToFreezer: addToFreezer, useFromFreezer: useFromFreezer, removeFromFreezer: removeFromFreezer,
+  explainWeight: explainWeight, weeklyReview: weeklyReview, plateauCheck: plateauCheck, mjPatterns: mjPatterns,
   ingestHealth: function(p) { return ingestHealthPayload_(p || {}); }
 };
 
@@ -1012,6 +1016,7 @@ function getUserData(dateString) {
 
   // --- Week budget (Monday to Sunday) ---
   var weekBudget = targets ? weekBudget_(profile, targets, healthMap, calsByIso, iso) : null;
+  var alcohol = alcoholUnits_(logData, weekStartIso_(iso), iso);
 
   // --- Health ---
   var health = healthMap[iso] || blankHealth_();
@@ -1039,6 +1044,7 @@ function getUserData(dateString) {
     maintenance: targets ? targets.maintenance : null,
     plan: plan,
     weekBudget: weekBudget,
+    alcohol: alcohol,
     targetSteps: stepTarget_(profile),
     water: { ml: readWaterMap_()[iso] || 0, target: waterTarget_(profile, trendNow) },
     consumedCalories: Math.round(eatenCals),
@@ -1291,7 +1297,10 @@ function suggestMeals(req) {
     var data = String(req.image).replace(/^data:[^;]+;base64,/, '');
     if (data.length > 7000000) throw new Error('Image is too large. Try again with a smaller photo.');
     parts.push({ inlineData: { mimeType: req.mimeType || 'image/jpeg', data: data } });
-    text = 'This is a photo of a menu. Suggest the best choices from it.\n' + text;
+    text = 'This is a photo of a restaurant or takeaway menu. Only suggest dishes that are on this menu, using their names ' +
+      'as written (kind "menu"), and put the dish and any simple change to ask for (e.g. sauce on the side, no chips, extra veg) ' +
+      'in the description. Estimate calories, protein and fibre for the portion as normally served in the UK, and say in "why" ' +
+      'how it fits what is left today.\n' + text;
   }
   parts.push({ text: text });
   var out = geminiGenerate_(parts, { system: SUGGEST_SYSTEM_PROMPT, schema: SUGGEST_SCHEMA, temperature: 0.7 });
@@ -3544,6 +3553,427 @@ function createProgressReport(weeks, includeMedication) {
   var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('Team PR Fitness Reports');
   var file = folder.createFile(blob);
   return { url: file.getUrl(), name: name };
+}
+
+// =====================================================================
+// FOOD SEARCH (Open Food Facts, by name), USUAL MEALS, DIARY SEARCH
+// =====================================================================
+
+// Products by name, UK first. Each result is an item per 100 g with a serving as the amount.
+function searchFoods(query) {
+  query = String(query || '').trim().substring(0, 80);
+  if (query.length < 2) return [];
+  var cache = CacheService.getScriptCache();
+  var key = 'offs_' + query.toLowerCase().replace(/\s+/g, ' ').substring(0, 60);
+  var cached = cache.get(key);
+  if (cached) { try { return JSON.parse(cached); } catch (e) {} }
+  var url = 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(query) +
+    '&search_simple=1&action=process&json=1&page_size=30&tagtype_0=countries&tag_contains_0=contains&tag_0=united-kingdom' +
+    '&fields=code,product_name,product_name_en,brands,nutriments,serving_quantity';
+  var resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (resp.getResponseCode() !== 200) throw new Error('Food search is unavailable right now (HTTP ' + resp.getResponseCode() + ').');
+  var data = JSON.parse(resp.getContentText());
+  var seen = {}, out = [];
+  (data.products || []).forEach(function(p) {
+    var n = p.nutriments || {};
+    var kcal = cleanNumber_(n['energy-kcal_100g']);
+    if (kcal === null && cleanNumber_(n['energy_100g']) !== null) kcal = Math.round(cleanNumber_(n['energy_100g']) / 4.184);
+    var name = String(p.product_name_en || p.product_name || '').trim();
+    if (kcal === null || !name) return;
+    var brand = String(p.brands || '').split(',')[0].trim();
+    if (brand && name.toLowerCase().indexOf(brand.toLowerCase()) === -1) name += ' (' + brand + ')';
+    var k = name.toLowerCase();
+    if (seen[k]) return;
+    seen[k] = true;
+    var serving = cleanNumber_(p.serving_quantity);
+    out.push(makeItem_(name, serving > 0 && serving < 2000 ? Math.round(serving) : 100, 'g',
+      { cals: kcal, pro: cleanNumber_(n.proteins_100g) || 0, fib: cleanNumber_(n.fiber_100g) || 0 },
+      { source: 'Open Food Facts', barcode: String(p.code || '') }));
+  });
+  out = out.slice(0, 20);
+  try { cache.put(key, JSON.stringify(out), 21600); } catch (e) {}
+  return out;
+}
+
+// What you usually have for a meal: most-logged entries for that meal in the last 60 days.
+function usualFoods(meal, count) {
+  meal = MEALS.indexOf(meal) >= 0 ? meal : 'Lunch';
+  count = Math.min(10, Math.max(1, Number(count) || 3));
+  var data = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var cutoff = shiftIso_(todayIso_(), -60), by = {};
+  for (var i = data.length - 1; i >= 1; i--) {
+    if (String(data[i][2] || '') === STEPS_ROW_NAME) continue;
+    var iso = toIso_(data[i][0]);
+    if (!iso || iso < cutoff) continue;
+    var e = diaryEntry_(data[i], i + 1);
+    if (e.meal !== meal) continue;
+    var k = foodKey_(e.name);
+    if (!k) continue;
+    if (!by[k]) by[k] = { name: e.name, cals: e.cals, pro: e.pro, fib: e.fib, grams: e.grams, n: 0 };
+    by[k].n++;
+  }
+  return Object.keys(by).map(function(k) { return by[k]; })
+    .sort(function(a, b) { return b.n - a.n; }).slice(0, count);
+}
+
+// Diary entries whose name contains the words, newest first.
+function searchDiary(query, limit) {
+  var words = String(query || '').toLowerCase().split(/\s+/).filter(function(w) { return w.length > 1; });
+  if (!words.length) return [];
+  limit = Math.min(200, Math.max(1, Number(limit) || 60));
+  var data = getSheet_(SHEETS.DAILY).getDataRange().getValues(), out = [];
+  for (var i = data.length - 1; i >= 1 && out.length < limit; i--) {
+    if (String(data[i][2] || '') === STEPS_ROW_NAME) continue;
+    var name = String(data[i][2] || '').toLowerCase();
+    if (!words.every(function(w) { return name.indexOf(w) >= 0; })) continue;
+    var e = diaryEntry_(data[i], i + 1);
+    out.push({ iso: toIso_(data[i][0]), time: e.time, meal: e.meal, name: e.name, cals: e.cals, pro: e.pro, fib: e.fib, grams: e.grams });
+  }
+  out.sort(function(a, b) { return (b.iso + b.time).localeCompare(a.iso + a.time); });
+  return out;
+}
+
+// Logs food described in words (Siri, the watch). Returns what was saved.
+function logFoodText(text, meal, dateString) {
+  var r = analyzeFoodText(text);
+  var items = (r && r.items) || [];
+  if (!items.length) throw new Error((r && r.notes) || "I couldn't work out any food from that.");
+  var rows = items.map(function(it) {
+    var b = it.unit === 'portion' ? 1 : 100;
+    var o = { name: it.name, cals: Math.round(it.per.cals * it.qty / b), pro: round1_(it.per.pro * it.qty / b), fib: round1_(it.per.fib * it.qty / b) };
+    if (it.unit === 'g') o.grams = Math.round(it.qty);
+    return o;
+  });
+  var m = MEALS.indexOf(meal) >= 0 ? meal : mealFromTime_(Utilities.formatDate(new Date(), tz_(), 'HH:mm'));
+  saveFoodItems(rows, dateString, m);
+  return { meal: m, items: rows, cals: rows.reduce(function(t, x) { return t + x.cals; }, 0) };
+}
+
+// UK alcohol units this week, from drinks logged with "(2.3 units)" in the name.
+function alcoholUnits_(logData, startIso, endIso) {
+  var units = 0;
+  for (var i = 1; i < logData.length; i++) {
+    var iso = toIso_(logData[i][0]);
+    if (!iso || iso < startIso || iso > endIso) continue;
+    var m = String(logData[i][2] || '').match(/\((\d+(?:\.\d+)?)\s*units?\)/i);
+    if (m) units += Number(m[1]);
+  }
+  return { units: round1_(units), weekStart: startIso, guideline: 14 };
+}
+
+// =====================================================================
+// FREEZER (batch-cooked portions)
+// =====================================================================
+
+var FREEZER_HEADERS = ['Name', 'Portions', 'Calories', 'Protein', 'Fibre', 'Added'];
+
+function getFreezer() {
+  var sheet = getOrCreateSheet_(SHEETS.FREEZER, FREEZER_HEADERS);
+  var data = sheet.getDataRange().getValues(), out = [];
+  for (var i = 1; i < data.length; i++) {
+    var n = toNumber_(data[i][1]);
+    if (!data[i][0] || n <= 0) continue;
+    out.push({ row: i + 1, name: String(data[i][0]), portions: n, cals: toNumber_(data[i][2]), pro: toNumber_(data[i][3]),
+               fib: toNumber_(data[i][4]), added: toIso_(data[i][5]) });
+  }
+  return out.sort(function(a, b) { return String(a.added).localeCompare(String(b.added)); });
+}
+
+function addToFreezer(name, portions, cals, pro, fib) {
+  name = String(name || '').trim().substring(0, 100);
+  portions = Math.round(Number(portions) || 0);
+  if (!name || portions < 1 || portions > 50) throw new Error('Give a name and between 1 and 50 portions.');
+  var sheet = getOrCreateSheet_(SHEETS.FREEZER, FREEZER_HEADERS);
+  sheet.appendRow([name, portions, Math.round(Number(cals) || 0), round1_(Number(pro) || 0), round1_(Number(fib) || 0), isoToDate_(todayIso_())]);
+  return getFreezer();
+}
+
+// Takes one portion out (logging it to the meal) or just removes portions.
+function useFromFreezer(rowNumber, meal, dateString, logIt) {
+  var sheet = getOrCreateSheet_(SHEETS.FREEZER, FREEZER_HEADERS);
+  var r = Number(rowNumber);
+  if (!(r >= 2 && r <= sheet.getLastRow())) throw new Error('That freezer item has gone.');
+  var v = sheet.getRange(r, 1, 1, 5).getValues()[0];
+  var left = toNumber_(v[1]) - 1;
+  if (logIt !== false) {
+    saveFoodItems([{ name: String(v[0]), cals: toNumber_(v[2]), pro: toNumber_(v[3]), fib: toNumber_(v[4]) }], dateString,
+      MEALS.indexOf(meal) >= 0 ? meal : 'Dinner');
+  }
+  if (left <= 0) sheet.deleteRow(r); else sheet.getRange(r, 2).setValue(left);
+  return getFreezer();
+}
+
+function removeFromFreezer(rowNumber) {
+  var sheet = getOrCreateSheet_(SHEETS.FREEZER, FREEZER_HEADERS);
+  var r = Number(rowNumber);
+  if (r >= 2 && r <= sheet.getLastRow()) sheet.deleteRow(r);
+  return getFreezer();
+}
+
+// =====================================================================
+// WHY DID MY WEIGHT JUMP?
+// =====================================================================
+
+var SALTY_WORDS = ['curry', 'pizza', 'chinese', 'chips', 'kebab', 'takeaway', 'burger', 'crisps', 'bacon', 'ham', 'sausage',
+                   'soy', 'ramen', 'noodle', 'fried', 'indian', 'thai', 'mcdonald', 'kfc', 'nando', 'pie', 'gravy', 'cheese'];
+
+function explainWeight(dateString) {
+  var iso = inputIso_(dateString);
+  var profile = readProfile_();
+  var series = readWeightSeries_(), daily = computeTrend_(series), idx = trendIndex_(daily);
+  var w = null, prev = null;
+  for (var i = series.length - 1; i >= 0; i--) {
+    if (series[i].iso === iso) w = series[i];
+    else if (series[i].iso < iso) { prev = series[i]; break; }
+  }
+  if (!w) return { jump: 0, reasons: [], note: 'No weigh-in on this day.' };
+  var trend = trendAt_(daily, idx, shiftIso_(iso, -1));
+  var vsTrend = trend !== null ? round1_(w.weight - trend) : null;
+  var vsLast = prev ? round1_(w.weight - prev.weight) : null;
+
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var calsByIso = caloriesByIso_(logData);
+  var healthMap = mergeLegacySteps_(readHealthMap_(), logData);
+  var targets = computeTargets_(profile, daily, calsByIso, healthMap);
+  var water = readWaterMap_();
+  var workouts = readWorkouts_();
+  var reasons = [];
+  var y = shiftIso_(iso, -1);
+
+  var yCals = calsByIso[y] || 0;
+  if (targets && yCals >= MIN_LOGGED_KCAL) {
+    var yTarget = Math.max(targets.maintenance.floor || 0, targets.targetCalories + exerciseCalories_(profile, healthMap, y).bonus);
+    if (yCals > yTarget + 300) reasons.push({ icon: 'fork.knife', title: 'A bigger day yesterday',
+      detail: Math.round(yCals) + ' kcal, ' + Math.round(yCals - yTarget) + ' over. More food means more food and water in your body overnight; most of it passes in 1–3 days.' });
+  }
+  var salty = [], late = null, units = 0;
+  for (var r = 1; r < logData.length; r++) {
+    if (toIso_(logData[r][0]) !== y) continue;
+    var name = String(logData[r][2] || '').toLowerCase();
+    SALTY_WORDS.forEach(function(wd) { if (name.indexOf(wd) >= 0 && salty.indexOf(wd) < 0) salty.push(wd); });
+    var t = timeToString_(logData[r][1]);
+    if (t >= '21:00' && (!late || t > late)) late = t;
+    var u = String(logData[r][2] || '').match(/\((\d+(?:\.\d+)?)\s*units?\)/i);
+    if (u) units += Number(u[1]);
+  }
+  if (salty.length) reasons.push({ icon: 'takeoutbag.and.cup.and.straw', title: 'Salty food',
+    detail: 'Yesterday included ' + salty.slice(0, 3).join(', ') + '. Salt makes the body hold extra water for a day or two.' });
+  if (late) reasons.push({ icon: 'moon', title: 'Eating late', detail: 'Food logged at ' + late + ' is still being digested when you weigh in.' });
+  if (units >= 3) reasons.push({ icon: 'wineglass', title: 'Alcohol', detail: round1_(units) + ' units yesterday. Alcohol upsets the body\'s water balance and often comes with salty food.' });
+  var h = healthMap[iso] || {};
+  if (h.sleepHours && h.sleepHours < 6) reasons.push({ icon: 'bed.double', title: 'Short sleep', detail: Fmt_hm_(h.sleepHours) + ' last night. Poor sleep raises stress hormones that hold water.' });
+  var wt = waterTargetForProfile_(profile, w.weight);
+  if (water[y] !== undefined && water[y] < wt * 0.6) reasons.push({ icon: 'drop', title: 'Less water than usual', detail: 'Only ' + water[y] + ' ml logged yesterday. The body holds on to water when you drink less.' });
+  var hard = workouts.filter(function(x) { return x.iso === y || x.iso === shiftIso_(iso, -2); });
+  if (hard.length) reasons.push({ icon: 'dumbbell', title: 'A workout', detail: hard[0].type + ' on ' + hard[0].iso + '. Muscles hold extra water while they repair, often for 2–3 days.' });
+  if (!reasons.length) reasons.push({ icon: 'questionmark.circle', title: 'Normal day-to-day change',
+    detail: 'Nothing stands out. Weight moves 1–4 lb a day with water, the toilet and timing.' });
+  return {
+    iso: iso, weight: w.weight, vsTrend: vsTrend, vsLast: vsLast, reasons: reasons,
+    note: 'Fat can\'t change by more than a fraction of a pound in a day, so a jump like this is water. Your trend weight smooths it out.'
+  };
+}
+
+function Fmt_hm_(h) { var m = Math.round(h * 60); return Math.floor(m / 60) + 'h ' + ('0' + (m % 60)).slice(-2) + 'm'; }
+function waterTargetForProfile_(profile, lbs) { return waterTarget_(profile, lbs); }
+
+// =====================================================================
+// WEEKLY REVIEW (AI) AND PLATEAU CHECK
+// =====================================================================
+
+// Figures for one Monday-Sunday week (or the week so far).
+function weekStats_(ws, endIso) {
+  var profile = readProfile_();
+  var series = readWeightSeries_(), daily = computeTrend_(series), idx = trendIndex_(daily);
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var calsByIso = caloriesByIso_(logData);
+  var healthMap = mergeLegacySteps_(readHealthMap_(), logData);
+  var targets = computeTargets_(profile, daily, calsByIso, healthMap);
+  var totals = dailyTotals_(logData), water = readWaterMap_(), workouts = readWorkouts_();
+  var days = [], logged = 0, onTarget = 0, kc = [], pr = [], fb = [], st = [], sl = [], wa = [], wk = [], we = [], wd = [];
+  for (var d = ws; d <= endIso; d = shiftIso_(d, 1)) {
+    var t = totals[d] || { c: 0, p: 0, f: 0 };
+    var isLogged = t.c >= MIN_LOGGED_KCAL;
+    var tgt = targets ? Math.max(targets.maintenance.floor || 0, targets.targetCalories + exerciseCalories_(profile, healthMap, d).bonus) : null;
+    var h = healthMap[d] || {};
+    if (isLogged) {
+      logged++; kc.push(t.c); pr.push(t.p); fb.push(t.f);
+      if (tgt && t.c <= tgt + 50) onTarget++;
+      var dow = isoToDate_(d).getDay();
+      (dow === 0 || dow === 6 ? we : wd).push(t.c);
+    }
+    if (h.steps) st.push(h.steps);
+    if (h.sleepHours) sl.push(h.sleepHours);
+    if (water[d]) wa.push(water[d]);
+    days.push({ iso: d, cals: Math.round(t.c), target: tgt ? Math.round(tgt) : null, logged: isLogged });
+  }
+  workouts.forEach(function(x) { if (x.iso >= ws && x.iso <= endIso) wk.push(x); });
+  function avg(a) { return a.length ? a.reduce(function(x, y) { return x + y; }, 0) / a.length : null; }
+  var tStart = trendAt_(daily, idx, shiftIso_(ws, -1)), tEnd = trendAt_(daily, idx, endIso);
+  return {
+    start: ws, end: endIso, days: days, loggedDays: logged, onTargetDays: onTarget,
+    avgCals: avg(kc) ? Math.round(avg(kc)) : null, avgTarget: targets ? Math.round(targets.targetCalories) : null,
+    avgProtein: avg(pr) ? Math.round(avg(pr)) : null, proteinTarget: targets ? targets.targetProtein : null,
+    avgFibre: avg(fb) ? Math.round(avg(fb)) : null, fibreTarget: targets ? targets.targetFiber : null,
+    avgSteps: avg(st) ? Math.round(avg(st)) : null, stepTarget: stepTarget_(profile),
+    avgSleep: avg(sl) ? round1_(avg(sl)) : null, avgWater: avg(wa) ? Math.round(avg(wa)) : null,
+    workouts: wk.length, weekendAvg: avg(we) ? Math.round(avg(we)) : null, weekdayAvg: avg(wd) ? Math.round(avg(wd)) : null,
+    trendStart: tStart !== null ? round1_(tStart) : null, trendEnd: tEnd !== null ? round1_(tEnd) : null, trendChange: tStart !== null && tEnd !== null ? round1_(tEnd - tStart) : null,
+    plan: targets ? targets.plan.label : ''
+  };
+}
+
+var REVIEW_SYSTEM_PROMPT = [
+  'You are a friendly, practical UK weight-loss coach writing a short weekly review for one person, using only their figures.',
+  'Write in plain British English, second person, no headings, no tables, under 170 words.',
+  'Start with one sentence on how the week went overall, naming the trend weight change in lb.',
+  'Then give exactly three specific, doable suggestions for next week as a numbered list, each tied to a figure from their week',
+  '(e.g. weekend calories, protein short of target, low steps, short sleep, few days logged).',
+  'Be encouraging but honest. No banned foods. Do not give medical advice or mention medication.'
+].join(' ');
+
+// which: 'last' (the previous full week) or 'this' (Monday to today). Cached per week.
+function weeklyReview(which, force) {
+  var today = todayIso_();
+  var thisWs = weekStartIso_(today);
+  var ws = which === 'this' ? thisWs : shiftIso_(thisWs, -7);
+  var end = which === 'this' ? today : shiftIso_(ws, 6);
+  var stats = weekStats_(ws, end);
+  var props = PropertiesService.getScriptProperties();
+  var key = 'review_' + ws + (which === 'this' ? '_' + today : '');
+  if (!force) {
+    var saved = props.getProperty(key);
+    if (saved) { try { var o = JSON.parse(saved); o.stats = stats; o.cached = true; return o; } catch (e) {} }
+  }
+  if (stats.loggedDays === 0 && stats.trendChange === null) {
+    return { start: ws, end: end, stats: stats, text: 'Nothing logged that week, so there is nothing to review yet.', cached: false };
+  }
+  var lines = [
+    'Week ' + ws + ' to ' + end + (stats.plan ? ' (plan: ' + stats.plan + ')' : '') + '.',
+    'Trend weight: ' + (stats.trendStart !== null ? stats.trendStart + ' lb to ' + stats.trendEnd + ' lb (change ' + stats.trendChange + ' lb)' : 'not enough weigh-ins') + '.',
+    'Days with food logged: ' + stats.loggedDays + ' of ' + stats.days.length + '; on calorie target: ' + stats.onTargetDays + '.',
+    'Average calories (logged days): ' + stats.avgCals + ' vs target about ' + stats.avgTarget + '.',
+    'Weekday average ' + stats.weekdayAvg + ', weekend average ' + stats.weekendAvg + '.',
+    'Protein average ' + stats.avgProtein + ' g vs target ' + stats.proteinTarget + ' g. Fibre ' + stats.avgFibre + ' g vs ' + stats.fibreTarget + ' g.',
+    'Steps average ' + stats.avgSteps + ' vs target ' + stats.stepTarget + '. Sleep average ' + stats.avgSleep + ' h. Water average ' + stats.avgWater + ' ml.',
+    'Workouts: ' + stats.workouts + '.',
+    'Daily calories: ' + stats.days.map(function(x) { return x.iso.slice(5) + ' ' + (x.logged ? x.cals : 'not logged'); }).join(', ') + '.'
+  ];
+  var text = geminiGenerate_(null, { text: true, system: REVIEW_SYSTEM_PROMPT, temperature: 0.5,
+    contents: [{ role: 'user', parts: [{ text: lines.join('\n') }] }] });
+  var out = { start: ws, end: end, text: String(text || '').trim(), generated: new Date().toISOString() };
+  try { props.setProperty(key, JSON.stringify(out)); } catch (e) {}
+  out.stats = stats;
+  out.cached = false;
+  return out;
+}
+
+// Has the trend stalled for three weeks? If so, what in your own data might explain it.
+function plateauCheck() {
+  var profile = readProfile_();
+  var today = todayIso_();
+  var series = readWeightSeries_(), daily = computeTrend_(series), idx = trendIndex_(daily);
+  var plan = planOf_(profile);
+  var now = daily.length ? daily[daily.length - 1].trend : null;
+  var then = trendAt_(daily, idx, shiftIso_(today, -21));
+  if (now === null || then === null) return { flat: false, enough: false, findings: [] };
+  var change = round1_(now - then);
+  var losing = plan.key !== 'maintain' && (plan.deficit || 0) > 0;
+  var flat = losing && change > -0.5;
+  var a = periodStats_(shiftIso_(today, -20), today), b = periodStats_(shiftIso_(today, -41), shiftIso_(today, -21));
+  var f = [];
+  function add(icon, title, detail) { f.push({ icon: icon, title: title, detail: detail }); }
+  if (a.logged < 15) add('list.bullet', 'Gaps in logging', 'Food logged on ' + a.logged + ' of the last 21 days. Unlogged days are often the bigger ones, so the real average is probably higher than it looks.');
+  if (a.avgCals !== null && b.avgCals !== null && a.avgCals - b.avgCals > 120) add('chart.line.uptrend.xyaxis', 'Eating a little more', 'Logged days average ' + a.avgCals + ' kcal, up ' + (a.avgCals - b.avgCals) + ' on the three weeks before. Portions creep up; weighing a few foods again helps.');
+  if (a.weekend !== null && a.weekday !== null && a.weekend - a.weekday > 350) add('calendar', 'Weekends', 'Weekends average ' + a.weekend + ' kcal against ' + a.weekday + ' on weekdays. Two big days can cancel most of a week\'s deficit.');
+  if (a.avgSteps !== null && b.avgSteps !== null && a.avgSteps < b.avgSteps * 0.85) add('figure.walk', 'Fewer steps', 'Averaging ' + a.avgSteps.toLocaleString() + ' steps, down from ' + b.avgSteps.toLocaleString() + '. That can be 100–200 kcal a day less burned.');
+  if (a.avgSleep !== null && a.avgSleep < 6.5) add('bed.double', 'Short sleep', 'Averaging ' + Fmt_hm_(a.avgSleep) + '. Short sleep raises appetite and water retention.');
+  var t = computeTargets_(profile, daily, caloriesByIso_(getSheet_(SHEETS.DAILY).getDataRange().getValues()), readHealthMap_());
+  if (t && t.maintenance.maintenance && a.avgCals !== null && a.avgCals > t.maintenance.maintenance - 150)
+    add('equal.circle', 'Close to maintenance', 'Your logged average (' + a.avgCals + ') is near your estimated maintenance (' + t.maintenance.maintenance + '). As weight drops, maintenance drops too.');
+  if (a.workouts > b.workouts + 2) add('dumbbell', 'More training', a.workouts + ' workouts in the last three weeks, up from ' + b.workouts + '. New or harder training makes muscles hold water for a while, hiding fat loss.');
+  if (!f.length) add('hourglass', 'Nothing obvious', 'Your figures look steady. Stalls of 2–4 weeks happen; keep going and check again in a week.');
+  return { flat: flat, enough: true, change: change, plan: plan.label, findings: f };
+}
+
+function periodStats_(fromIso, toIso) {
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var totals = dailyTotals_(logData), health = mergeLegacySteps_(readHealthMap_(), logData), workouts = readWorkouts_();
+  var kc = [], st = [], sl = [], we = [], wd = [];
+  for (var d = fromIso; d <= toIso; d = shiftIso_(d, 1)) {
+    var t = totals[d];
+    if (t && t.c >= MIN_LOGGED_KCAL) { kc.push(t.c); var dow = isoToDate_(d).getDay(); (dow === 0 || dow === 6 ? we : wd).push(t.c); }
+    var h = health[d] || {};
+    if (h.steps) st.push(h.steps);
+    if (h.sleepHours) sl.push(h.sleepHours);
+  }
+  function avg(a) { return a.length ? Math.round(a.reduce(function(x, y) { return x + y; }, 0) / a.length) : null; }
+  function avgf(a) { return a.length ? a.reduce(function(x, y) { return x + y; }, 0) / a.length : null; }
+  return { logged: kc.length, avgCals: avg(kc), weekend: avg(we), weekday: avg(wd), avgSteps: avg(st), avgSleep: avgf(sl),
+           workouts: workouts.filter(function(x) { return x.iso >= fromIso && x.iso <= toIso; }).length };
+}
+
+// =====================================================================
+// MEDICATION PATTERNS (appetite by day since injection; foods before side effects)
+// =====================================================================
+
+function mjPatterns() {
+  var mj = getMounjaro();
+  var doses = (mj.doses || []).map(function(d) { return d.iso; }).sort();
+  if (!doses.length) return { byDay: [], foods: [], doses: 0 };
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var totals = dailyTotals_(logData);
+  var byDay = [];
+  for (var k = 0; k < 7; k++) byDay.push({ day: k, cals: [], pro: [] });
+  Object.keys(totals).forEach(function(iso) {
+    var t = totals[iso];
+    if (t.c < MIN_LOGGED_KCAL) return;
+    var last = null;
+    for (var i = doses.length - 1; i >= 0; i--) if (doses[i] <= iso) { last = doses[i]; break; }
+    if (!last) return;
+    var n = Math.round(daysBetween_(isoToDate_(last), isoToDate_(iso)));
+    if (n >= 0 && n < 7) { byDay[n].cals.push(t.c); byDay[n].pro.push(t.p); }
+  });
+  function avg(a) { return a.length ? Math.round(a.reduce(function(x, y) { return x + y; }, 0) / a.length) : null; }
+  var days = byDay.map(function(b) { return { day: b.day, cals: avg(b.cals), pro: avg(b.pro), n: b.cals.length }; });
+
+  // Foods eaten the day of / before a side effect, compared with how often they're eaten at all.
+  var foodsByIso = {}, allCount = {}, totalDays = 0;
+  for (var r = 1; r < logData.length; r++) {
+    if (String(logData[r][2] || '') === STEPS_ROW_NAME) continue;
+    var iso2 = toIso_(logData[r][0]);
+    if (!iso2) continue;
+    var key = foodKey_(diaryEntry_(logData[r], r + 1).name);
+    if (!key) continue;
+    (foodsByIso[iso2] = foodsByIso[iso2] || {})[key] = diaryEntry_(logData[r], r + 1).name;
+  }
+  Object.keys(foodsByIso).forEach(function(iso3) {
+    totalDays++;
+    Object.keys(foodsByIso[iso3]).forEach(function(k2) { allCount[k2] = (allCount[k2] || 0) + 1; });
+  });
+  var seDays = {};
+  (mj.sideEffects || []).forEach(function(e) {
+    if (/injection site/i.test(e.symptom)) return;
+    [e.iso, shiftIso_(e.iso, -1)].forEach(function(d) { seDays[d] = seDays[d] || []; seDays[d].push(e.symptom); });
+  });
+  var hit = {}, names = {}, symptoms = {};
+  Object.keys(seDays).forEach(function(d) {
+    var f = foodsByIso[d] || {};
+    Object.keys(f).forEach(function(k3) {
+      hit[k3] = (hit[k3] || 0) + 1; names[k3] = f[k3];
+      symptoms[k3] = symptoms[k3] || {};
+      seDays[d].forEach(function(s) { symptoms[k3][s] = (symptoms[k3][s] || 0) + 1; });
+    });
+  });
+  var seDayCount = Object.keys(seDays).length;
+  var foods = Object.keys(hit).filter(function(k4) { return hit[k4] >= 2; }).map(function(k4) {
+    var base = totalDays ? allCount[k4] / totalDays : 0;
+    var rate = seDayCount ? hit[k4] / seDayCount : 0;
+    var top = Object.keys(symptoms[k4]).sort(function(a, b) { return symptoms[k4][b] - symptoms[k4][a]; })[0];
+    return { food: names[k4], times: hit[k4], lift: base > 0 ? round1_(rate / base) : null, symptom: top };
+  }).filter(function(x) { return x.lift === null || x.lift >= 1.5; })
+    .sort(function(a, b) { return (b.lift || 0) - (a.lift || 0); }).slice(0, 8);
+  return { byDay: days, foods: foods, doses: doses.length, sideEffectDays: seDayCount };
 }
 
 // =====================================================================

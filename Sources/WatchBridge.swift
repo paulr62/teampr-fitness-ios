@@ -40,6 +40,22 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             do {
                 guard API.isConfigured else { throw APIError.notConfigured }
                 let day = (m["iso"] as? String) ?? today
+                if m["list"] != nil {
+                    // Recipes and recent foods for the watch's Log food screen.
+                    var r: [String: Any] = ["ok": true]
+                    let recipes = (try? await API.call("getSavedMeals", as: [Recipe].self)) ?? []
+                    r["recipes"] = recipes.prefix(25).map { ["name": $0.name, "cals": $0.cals, "pro": $0.pro, "fib": $0.fib] as [String: Any] }
+                    let recents = (try? await API.call("getRecentFoods", as: [FoodItem].self)) ?? []
+                    r["recents"] = recents.prefix(15).map { $0.saveDict(remember: false) }
+                    reply(r)
+                    return
+                }
+                if let item = m["logItem"] as? [String: Any] {
+                    try await API.run("saveFoodItems", [[item], day, (m["meal"] as? String) ?? "Snacks"])
+                }
+                if let text = m["logText"] as? String, !text.isEmpty {
+                    _ = try await API.call("logFoodText", [text, (m["meal"] as? String) ?? "", day], as: LoggedFood.self)
+                }
                 if let ml = m["addWater"] as? Int, ml != 0 {
                     try await API.run("addWater", [ml, day])
                 }

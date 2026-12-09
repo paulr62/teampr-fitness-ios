@@ -13,7 +13,10 @@ enum WidgetBridge {
             fibre: d.consumedFiber, fibreTarget: d.targetFiber ?? 0,
             waterMl: water, waterTarget: d.water?.target ?? 2500,
             steps: d.health?.steps ?? 0, stepTarget: d.targetSteps ?? 8000,
-            weight: d.weight?.latest, trend: d.trend?.value, updated: Date())
+            weight: d.weight?.latest, trend: d.trend?.value, updated: Date(),
+            weekBanked: d.weekBudget.map { $0.loggedDays > 0 ? $0.banked : 0 },
+            weekTodayWithBank: d.weekBudget?.todayWithBank,
+            weekDaysLeft: d.weekBudget?.remainingDays)
         SharedStore.save(s)
         WidgetCenter.shared.reloadAllTimelines()
         WatchBridge.shared.send(s)

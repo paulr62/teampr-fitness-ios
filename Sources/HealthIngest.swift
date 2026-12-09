@@ -90,6 +90,11 @@ struct TeamPRShortcuts: AppShortcutsProvider {
                     phrases: ["Send health data to \(.applicationName)"],
                     shortTitle: "Send health data",
                     systemImageName: "heart.text.square")
+        AppShortcut(intent: LogFoodIntent(),
+                    phrases: ["Log food in \(.applicationName)", "Log what I ate in \(.applicationName)",
+                              "I ate something in \(.applicationName)"],
+                    shortTitle: "Log food",
+                    systemImageName: "fork.knife.circle")
         AppShortcut(intent: LogWaterIntent(),
                     phrases: ["Add water in \(.applicationName)", "Log water in \(.applicationName)", "I drank water in \(.applicationName)"],
                     shortTitle: "Add water",

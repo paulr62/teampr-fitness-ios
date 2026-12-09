@@ -104,10 +104,37 @@ struct WaterComplication: Widget {
     }
 }
 
+struct ProteinComplicationView: View {
+    let entry: CEntry
+    var body: some View {
+        let s = entry.s
+        Gauge(value: min(s.protein, max(1, s.proteinTarget)), in: 0...max(1, s.proteinTarget)) {
+            Text("P")
+        } currentValueLabel: {
+            Text(n(s.protein)).minimumScaleFactor(0.5)
+        }
+        .gaugeStyle(.accessoryCircular)
+        .tint(lime)
+        .widgetAccentable()
+    }
+}
+
+struct ProteinComplication: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "PRProtein", provider: CProvider()) { e in
+            ProteinComplicationView(entry: e).containerBackground(for: .widget) { Color.clear }
+        }
+        .configurationDisplayName("Protein")
+        .description("Protein so far today, in grams.")
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
 @main
 struct PRComplicationBundle: WidgetBundle {
     var body: some Widget {
         CaloriesComplication()
         WaterComplication()
+        ProteinComplication()
     }
 }

@@ -163,3 +163,37 @@ struct LogRecipeIntent: AppIntent {
         return .result(dialog: "\(text)")
     }
 }
+
+// MARK: Food by voice
+
+struct LoggedFood: Decodable {
+    let meal: String
+    let cals: Double
+    let items: [Item]
+    struct Item: Decodable { let name: String; let cals: Double }
+}
+
+struct LogFoodIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log food"
+    static var description = IntentDescription("Say what you ate, e.g. two eggs and a slice of toast. The AI works out the calories and logs it.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "What did you eat?", requestValueDialog: "What did you eat?") var food: String
+    @Parameter(title: "Meal") var meal: MealChoice?
+
+    static var parameterSummary: some ParameterSummary { Summary("Log \(\.$food) to \(\.$meal)") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let today = Parse.isoString(Date())
+        let r = try await API.call("logFoodText", [food, (meal ?? .now).rawValue, today], as: LoggedFood.self)
+        var left = ""
+        if let d = try? await API.call("getUserData", [today], as: UserData.self) {
+            WidgetBridge.publish(d, iso: today)
+            left = " You've \(Int((d.dayTarget - d.consumedCalories).rounded()).formatted()) left today."
+        }
+        let names = r.items.map(\.name).joined(separator: ", ")
+        let text = "Logged \(names) to \(r.meal.lowercased()), \(Int(r.cals)) calories.\(left)"
+        return .result(dialog: "\(text)")
+    }
+}

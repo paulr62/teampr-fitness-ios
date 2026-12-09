@@ -113,6 +113,8 @@ targets:
       path: Watch/PRWatch.entitlements
       properties:
         com.apple.security.application-groups: [group.uk.teampr.fitness]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
     sources:
       - path: Watch
         excludes:
@@ -128,6 +130,9 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: uk.teampr.fitness
         WKRunsIndependentlyOfCompanionApp: false
+        WKBackgroundModes: [workout-processing]
+        NSHealthShareUsageDescription: Reads heart rate and calories during a workout you start on the watch.
+        NSHealthUpdateUsageDescription: Saves workouts you start on the watch to Apple Health.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.teampr.fitness.watchkitapp

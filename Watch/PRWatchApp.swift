@@ -29,6 +29,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var s: WidgetSnapshot?
     @Published var status: String?
     @Published var busy = false
+    @Published var recipes: [WatchFood] = []
+    @Published var recents: [WatchFood] = []
+    @Published var listsLoaded = false
     private let savedKey = "watchSnapshot"
 
     override init() {
@@ -58,6 +61,36 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         let v = (lbs * 10).rounded() / 10
         if var t = today { t.weight = v; store(t) }
         send(["weight": v, "iso": SharedStore.isoDate()], pending: "Weigh-in will be saved when your iPhone is nearby.")
+    }
+
+    func loadLists() {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else {
+            status = "Your iPhone isn't nearby, so recipes can't load. You can still say what you ate."
+            return
+        }
+        session.sendMessage(["list": true], replyHandler: { reply in
+            func foods(_ key: String) -> [WatchFood] {
+                ((reply[key] as? [[String: Any]]) ?? []).compactMap { d in
+                    guard let n = d["name"] as? String else { return nil }
+                    return WatchFood(name: n, cals: (d["cals"] as? Double) ?? Double((d["cals"] as? Int) ?? 0), dict: d)
+                }
+            }
+            DispatchQueue.main.async {
+                self.recipes = foods("recipes")
+                self.recents = foods("recents")
+                self.listsLoaded = true
+            }
+        }, errorHandler: { e in DispatchQueue.main.async { self.status = e.localizedDescription } })
+    }
+
+    func logItem(_ f: WatchFood, meal: String) {
+        if var t = today { t.eaten += f.cals; store(t) }
+        send(["logItem": f.dict, "meal": meal, "iso": SharedStore.isoDate()], pending: "\(f.name) will be logged when your iPhone is nearby.")
+    }
+
+    func logText(_ text: String, meal: String) {
+        send(["logText": text, "meal": meal, "iso": SharedStore.isoDate()], pending: "That will be logged when your iPhone is nearby.")
     }
 
     private func send(_ msg: [String: Any], pending: String?) {
@@ -128,8 +161,19 @@ struct WatchHome: View {
                         Button("+250") { m.addWater(250) }.tint(W.water)
                         Button("+500") { m.addWater(500) }.tint(W.water)
                     }
+                    if let banked = s.weekBanked, let todayBank = s.weekTodayWithBank, abs(banked) > 50 {
+                        Text(banked > 0 ? "Saved \(n(banked)) this week · today could be \(n(todayBank))"
+                                        : "\(n(-banked)) over this week · aim for \(n(todayBank)) today")
+                            .font(.caption2).foregroundStyle(banked > 0 ? W.lime : .orange).multilineTextAlignment(.center)
+                    }
+                    NavigationLink { WatchLogFood() } label: {
+                        Label("Log food", systemImage: "fork.knife")
+                    }
                     NavigationLink { WeightEntry() } label: {
                         Label("Log weight", systemImage: "scalemass")
+                    }
+                    NavigationLink { WorkoutStart() } label: {
+                        Label("Workout", systemImage: "figure.strengthtraining.traditional")
                     }
                     if let st = m.status { Text(st).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center) }
                     Text("Updated \(s.updated.formatted(date: .omitted, time: .shortened))")
@@ -202,5 +246,67 @@ struct WeightEntry: View {
         }
         .navigationTitle("Weight")
         .onAppear { if let w = m.today?.weight { lbs = w } }
+    }
+}
+
+// MARK: - Log food
+
+struct WatchFood: Identifiable {
+    let id = UUID()
+    let name: String
+    let cals: Double
+    let dict: [String: Any]
+}
+
+private let watchMeals = ["Breakfast", "Lunch", "Dinner", "Snacks"]
+private func mealNow() -> String {
+    switch Calendar.current.component(.hour, from: Date()) {
+    case ..<11: return "Breakfast"
+    case 11..<15: return "Lunch"
+    case 17..<22: return "Dinner"
+    default: return "Snacks"
+    }
+}
+
+struct WatchLogFood: View {
+    @EnvironmentObject private var m: WatchModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var meal = mealNow()
+    @State private var text = ""
+
+    var body: some View {
+        List {
+            Picker("Meal", selection: $meal) { ForEach(watchMeals, id: \.self) { Text($0) } }
+            Section {
+                TextField("Say what you ate", text: $text)
+                Button("Log it") {
+                    m.logText(text, meal: meal)
+                    dismiss()
+                }
+                .disabled(text.trimmingCharacters(in: .whitespaces).count < 2)
+            } footer: { Text("e.g. two eggs and toast. The AI works out the calories.") }
+            if !m.recipes.isEmpty {
+                Section("Recipes") { ForEach(m.recipes) { f in row(f) } }
+            }
+            if !m.recents.isEmpty {
+                Section("Recent") { ForEach(m.recents) { f in row(f) } }
+            }
+            if !m.listsLoaded { HStack { ProgressView(); Text("Loading…").font(.caption2) } }
+        }
+        .navigationTitle("Log food")
+        .onAppear { if !m.listsLoaded { m.loadLists() } }
+    }
+
+    private func row(_ f: WatchFood) -> some View {
+        Button {
+            m.logItem(f, meal: meal)
+            dismiss()
+        } label: {
+            HStack {
+                Text(f.name).lineLimit(2)
+                Spacer()
+                Text(n(f.cals)).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
     }
 }

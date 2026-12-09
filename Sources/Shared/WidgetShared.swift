@@ -80,6 +80,10 @@ struct WidgetSnapshot: Codable {
     var weight: Double?
     var trend: Double?
     var updated: Date
+    /// Calories saved (or over) so far this week, and what today could be with them spread out.
+    var weekBanked: Double? = nil
+    var weekTodayWithBank: Double? = nil
+    var weekDaysLeft: Int? = nil
 
     var left: Double { target - eaten }
 
