@@ -68,7 +68,7 @@ final class HealthCheckModel: ObservableObject {
         } else { out.append(("HRV", "none found")) }
 
         if let h = try? await sleepLastNight() {
-            out.append(("Sleep last night", h > 0 ? "\(fmt(h, 2)) h" : "none found"))
+            out.append(("Sleep last night", h > 0 ? Fmt.hoursMinutes(h) : "none found"))
         } else { out.append(("Sleep last night", "none found")) }
 
         if let w = try? await workoutsLast30Days() {

@@ -136,7 +136,7 @@ struct DataView: View {
         var p: [String] = []
         if let v = d.steps { p.append("\(Int(v)) steps") }
         if let v = d.activeEnergy { p.append("\(Int(v)) kcal active") }
-        if let v = d.sleepHours { p.append(String(format: "%.1f h sleep", v)) }
+        if let v = d.sleepHours { p.append("\(Fmt.hoursMinutes(v)) sleep") }
         if let v = d.restingHR { p.append("RHR \(Int(v))") }
         if let v = d.hrv { p.append("HRV \(Int(v))") }
         if let v = d.bodyFat { p.append(String(format: "%.1f%% fat", v)) }

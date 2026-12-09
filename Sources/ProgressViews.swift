@@ -333,7 +333,7 @@ struct HealthHistoryView: View {
             .pickerStyle(.segmented)
             if let error { Text(error).foregroundStyle(.orange) }
             chart("Steps", \.steps, .brand)
-            chart("Sleep (h)", \.sleepHours, .indigo)
+            chart("Sleep", \.sleepHours, .indigo, hoursMinutes: true)
             chart("Resting heart rate", \.restingHR, .red)
             chart("HRV (ms)", \.hrv, .purple)
             chart("Active energy (kcal)", \.activeEnergy, .orange)
@@ -345,7 +345,7 @@ struct HealthHistoryView: View {
         }
     }
 
-    @ViewBuilder private func chart(_ title: String, _ key: KeyPath<HealthDayRow, Double?>, _ color: Color) -> some View {
+    @ViewBuilder private func chart(_ title: String, _ key: KeyPath<HealthDayRow, Double?>, _ color: Color, hoursMinutes: Bool = false) -> some View {
         let vals = rows.compactMap { r in r[keyPath: key].map { (r.date, $0) } }
         Section {
             if vals.isEmpty {
@@ -356,7 +356,7 @@ struct HealthHistoryView: View {
                 }
                 .frame(height: 140)
                 let avg = vals.reduce(0) { $0 + $1.1 } / Double(vals.count)
-                LabeledContent("Average", value: avg >= 100 ? "\(Int(avg))" : String(format: "%.1f", avg))
+                LabeledContent("Average", value: hoursMinutes ? Fmt.hoursMinutes(avg) : (avg >= 100 ? "\(Int(avg))" : String(format: "%.1f", avg)))
             }
         } header: { Text(title) }
     }

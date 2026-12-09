@@ -185,7 +185,7 @@ struct TodayView: View {
         HStack {
             tile("figure.walk", h?.steps.map { "\(Int($0))" } ?? "–", "steps")
             tile("flame", h?.activeEnergy.map { "\(Int($0))" } ?? "–", "active kcal")
-            tile("bed.double", h?.sleepHours.map { String(format: "%.1f", $0) } ?? "–", "h sleep")
+            tile("bed.double", h?.sleepHours.map { Fmt.hoursMinutes($0) } ?? "–", "sleep")
         }
         HStack {
             tile("heart", h?.restingHR.map { "\(Int($0))" } ?? "–", "resting HR")

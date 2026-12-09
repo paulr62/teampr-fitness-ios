@@ -145,7 +145,7 @@ enum HealthIngest {
             day.updated = Date()
             if let v = h["steps"] { parts.append("\(Int(v)) steps") }
             if let v = h["activeEnergy"] { parts.append("\(Int(v)) active kcal") }
-            if let v = h["sleepHours"] { parts.append(String(format: "%.1f h sleep", v)) }
+            if let v = h["sleepHours"] { parts.append("\(Fmt.hoursMinutes(v)) sleep") }
             if let v = h["restingHR"] { parts.append("resting HR \(Int(v))") }
             if let v = h["hrv"] { parts.append("HRV \(Int(v))") }
             if let v = h["exerciseMinutes"] { parts.append("\(Int(v)) exercise min") }
