@@ -662,7 +662,7 @@ function doPost(e) {
 // log (View > Logs) into the app's Settings, with this web app's /exec URL.
 
 var API_FUNCTIONS = {
-  getUserData: getUserData, getWeightHistory: getWeightHistory, saveWeight: saveWeight,
+  getUserData: getUserData, getWeightHistory: getWeightHistory, saveWeight: saveWeight, deleteWeight: deleteWeight,
   calculateTargets: calculateTargets, getSettings: getSettings, saveSettings: saveSettings,
   getHealthHistory: getHealthHistory, getWorkouts: getWorkouts, getProgress: getProgress, getPatterns: getPatterns,
   analyzeFoodText: analyzeFoodText, analyzeFoodImage: analyzeFoodImage, lookupBarcode: lookupBarcode,
@@ -888,6 +888,26 @@ function saveWeight(weightLbs, dateString) {
   }
   try { calculateTargets(); } catch (e) {}
   return 'Success';
+}
+
+// Removes the weigh-in for a day (all rows for that date). Returns how many were removed.
+function deleteWeight(dateString) {
+  var iso = inputIso_(dateString);
+  var sheet = getSheet_(SHEETS.WEIGHT);
+  var lock = LockService.getDocumentLock();
+  lock.waitLock(5000);
+  var removed = 0;
+  try {
+    var data = sheet.getDataRange().getValues();
+    for (var i = data.length - 1; i >= 1; i--) {
+      if (toIso_(data[i][0]) === iso) { sheet.deleteRow(i + 1); removed++; }
+    }
+    if (removed) syncProfileWeight_();
+  } finally {
+    lock.releaseLock();
+  }
+  if (removed) { try { calculateTargets(); } catch (e) {} }
+  return removed;
 }
 
 function getWeightHistory(days) {

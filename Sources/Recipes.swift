@@ -211,6 +211,7 @@ struct RecipeDetailView: View {
             }
 
             Section {
+                RecipeShareButton(recipe: recipe)
                 Button("Edit recipe") { editing = true }
                 Button("Delete recipe", role: .destructive) { confirmDelete = true }
             }

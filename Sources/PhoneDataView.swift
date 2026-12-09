@@ -29,7 +29,7 @@ struct PhoneDataView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("Saves everything (food diary, weigh-ins, health, favourites, Mounjaro) as one file. Choose iCloud Drive in the save screen so it's safe if you lose your phone. Do this every week or two.")
+                    Text("Saves everything (food diary, weigh-ins, health, recipes, favourites, Mounjaro, body fat calibration) as one file. Choose iCloud Drive in the save screen so it's safe if you lose your phone. Do this every week or two.")
                 }
 
                 AutoBackupSection()
@@ -93,7 +93,7 @@ struct PhoneDataView: View {
         Task {
             defer { busy = false }
             do {
-                doc = BackupDocument(data: try await LocalBackend.shared.exportStore())
+                doc = BackupDocument(data: try await FullBackup.export())
                 exporting = true
             } catch {
                 status = "❌ \(error.localizedDescription)"
@@ -105,7 +105,8 @@ struct PhoneDataView: View {
         guard let pending else { return }
         Task {
             do {
-                try await LocalBackend.shared.replaceStore(pending)
+                if importKind == .backup { try await FullBackup.restore(pending) }
+                else { try await LocalBackend.shared.replaceStore(pending) }
                 status = "✅ Done. Pull down on Today to refresh."
             } catch {
                 status = "❌ \(error.localizedDescription)"

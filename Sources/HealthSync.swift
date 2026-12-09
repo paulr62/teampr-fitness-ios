@@ -19,6 +19,7 @@ final class HealthSync: ObservableObject {
     @Published var progress: String?
 
     private let store = HKHealthStore()
+    private var observing = false
 
     static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
     static var writeWeight: Bool { UserDefaults.standard.bool(forKey: writeWeightKey) }
@@ -80,6 +81,41 @@ final class HealthSync: ObservableObject {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastSyncKey)
         status = "Synced \(sent) day\(sent == 1 ? "" : "s") from Apple Health."
         NotificationCenter.default.post(name: Self.syncedNotification, object: nil)
+    }
+
+    // MARK: Background
+
+    /// Asks Health to wake the app when new steps, weigh-ins, sleep or workouts arrive,
+    /// then sends the last two days. Needs Background Delivery ticked on the App ID;
+    /// without it this quietly only works while the app is open.
+    func startBackgroundObservers() {
+        guard Self.enabled, !observing, HKHealthStore.isHealthDataAvailable() else { return }
+        observing = true
+        let types: [(HKSampleType, HKUpdateFrequency)] = [
+            (HKQuantityType(.stepCount), .hourly),
+            (HKQuantityType(.activeEnergyBurned), .hourly),
+            (HKQuantityType(.bodyMass), .immediate),
+            (HKCategoryType(.sleepAnalysis), .immediate),
+            (HKObjectType.workoutType(), .immediate),
+        ]
+        for (type, freq) in types {
+            store.enableBackgroundDelivery(for: type, frequency: freq) { _, _ in }
+            let q = HKObserverQuery(sampleType: type, predicate: nil) { _, done, error in
+                guard error == nil else { done(); return }
+                Task { @MainActor in
+                    await HealthSync.shared.syncRecent()
+                    done()
+                }
+            }
+            store.execute(q)
+        }
+    }
+
+    /// The last two days, at most every 10 minutes (several types can fire at once).
+    func syncRecent() async {
+        guard Self.enabled, API.isConfigured, !busy else { return }
+        if let l = lastSync, Date().timeIntervalSince(l) < 10 * 60 { return }
+        await sync(days: 2)
     }
 
     // MARK: One day
@@ -219,7 +255,10 @@ struct HealthSyncSettings: View {
                 .onChange(of: enabled) { _, on in
                     guard on else { return }
                     Task {
-                        if await sync.authorise() { await sync.sync(days: 30) } else { enabled = false }
+                        if await sync.authorise() {
+                            sync.startBackgroundObservers()
+                            await sync.sync(days: 30)
+                        } else { enabled = false }
                     }
                 }
             if enabled {

@@ -288,6 +288,9 @@ struct WeighInView: View {
                 }
 
                 Section {
+                    NavigationLink { WeightLogView() } label: {
+                        Label("All weigh-ins: add, change or delete", systemImage: "list.bullet.rectangle")
+                    }
                     NavigationLink { WeightImportView() } label: {
                         Label("Import weight history from screenshots", systemImage: "photo.badge.plus")
                     }

@@ -15,6 +15,7 @@ struct RewardsSection: View {
 
     var body: some View {
         Section {
+            let _ = { UserDefaults.standard.set(a.weekScore, forKey: "weekScore"); UserDefaults.standard.set(a.weekMax, forKey: "weekMax") }()
             HStack(alignment: .firstTextBaseline) {
                 Text("\(a.weekScore)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(Color.brand)
                 Text("of \(a.weekMax) goals hit in the last 7 days").foregroundStyle(.secondary)

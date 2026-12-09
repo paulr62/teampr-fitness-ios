@@ -82,6 +82,25 @@ struct AddFoodView: View {
                     }
                 }
 
+                if mode == .describe && !recent.isEmpty {
+                    Section {
+                        ForEach(recent.prefix(6)) { it in
+                            Button { add([it]) } label: {
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(it.name).foregroundStyle(.primary)
+                                        Text(amountText(it)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text("\(Int(it.cals)) kcal").foregroundStyle(.secondary)
+                                    Image(systemName: "plus.circle").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        Button("More recent foods…") { mode = .recent }.font(.callout)
+                    } header: { Text("Recent: tap to add") }
+                }
+
                 switch mode {
                 case .describe: describeSection
                 case .photo: photoSection
@@ -98,6 +117,7 @@ struct AddFoodView: View {
                 if !basket.isEmpty { basketSection }
             }
             .navigationTitle(onPick == nil ? "Add food" : "Add ingredients")
+            .task { if recent.isEmpty { await loadRecent() } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

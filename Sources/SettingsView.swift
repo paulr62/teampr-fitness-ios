@@ -181,6 +181,7 @@ struct MoreView: View {
                 }
                 Section("App") {
                 NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
+                NavigationLink { RemindersView() } label: { Label("Reminders", systemImage: "bell") }
                 Button { sheet = .data } label: { Label("Data on this phone", systemImage: "externaldrive") }
                 Button { sheet = .health } label: { Label("HealthKit check", systemImage: "heart.text.square") }
                 Button { sheet = .lab } label: { Label("Scale lab", systemImage: "waveform.path.ecg") }

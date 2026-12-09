@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.6.3"
+    MARKETING_VERSION: "1.7.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -39,6 +39,19 @@ targets:
         NSHealthUpdateUsageDescription: PR Weight and Fitness saves weigh-ins from your Bluetooth scale to Apple Health.
         NSCameraUsageDescription: PR Weight and Fitness uses the camera to photograph food, read nutrition labels and scan barcodes.
         ITSAppUsesNonExemptEncryption: false
+        LSSupportsOpeningDocumentsInPlace: false
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: uk.teampr.fitness.recipe
+            UTTypeDescription: PR Weight and Fitness recipe
+            UTTypeConformsTo: [public.json, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [prrecipe]
+              public.mime-type: [application/x-prrecipe]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PR Weight and Fitness recipe
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [uk.teampr.fitness.recipe]
         BGTaskSchedulerPermittedIdentifiers:
           - uk.teampr.fitness.backup
         UIBackgroundModes:

@@ -46,7 +46,7 @@ enum AutoBackup {
         if !force && last > 0 && Date().timeIntervalSince1970 - last < 20 * 3600 { return nil }
         guard let folder = resolveFolder() else { return "Choose a folder for automatic backups." }
         do {
-            let data = try await LocalBackend.shared.exportStore()
+            let data = try await FullBackup.export()
             let ok = folder.startAccessingSecurityScopedResource()
             defer { if ok { folder.stopAccessingSecurityScopedResource() } }
             let file = folder.appendingPathComponent(prefix + Parse.isoString(Date()) + ".json")

@@ -69,6 +69,9 @@ struct TodayView: View {
     @State private var logWeight = false
     @State private var weightText = ""
     @State private var toast: String?
+    @State private var copyMessage: String?
+    @State private var pickingCopyDay = false
+    @State private var copyDay = Date()
 
     var body: some View {
         NavigationStack {
@@ -98,6 +101,22 @@ struct TodayView: View {
                         mealSection(meal, d)
                     }
                     Section {
+                        Menu {
+                            Button { copy(from: shiftedIso(-1), to: model.iso, meal: nil) } label: {
+                                Label("Copy the whole day before here", systemImage: "doc.on.doc")
+                            }
+                            if !model.isToday {
+                                Button { copy(from: model.iso, to: Parse.isoString(Date()), meal: nil) } label: {
+                                    Label("Copy this whole day to today", systemImage: "arrow.uturn.forward")
+                                }
+                            }
+                            Button { pickingCopyDay = true } label: { Label("Copy from another day…", systemImage: "calendar") }
+                        } label: {
+                            Label("Copy food from another day", systemImage: "doc.on.doc")
+                        }
+                        if let copyMessage { Text(copyMessage).font(.callout).foregroundStyle(.secondary) }
+                    }
+                    Section {
                         let tip = Learn.tip(for: model.iso)
                         VStack(alignment: .leading, spacing: 6) {
                             Label("Tip of the day", systemImage: "lightbulb").font(.caption.weight(.bold)).foregroundStyle(Color.brand)
@@ -118,6 +137,29 @@ struct TodayView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: HealthSync.syncedNotification)) { _ in
                 Task { await model.load() }
+            }
+            .task(id: reminderKey) {
+                if model.isToday, let d = model.data { await Reminders.refresh(d) }
+            }
+            .onChange(of: model.iso) { _, _ in copyMessage = nil }
+            .sheet(isPresented: $pickingCopyDay) {
+                NavigationStack {
+                    DatePicker("Copy from", selection: $copyDay, in: ...Date(), displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .padding()
+                        .navigationTitle("Copy food from")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pickingCopyDay = false } }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Copy here") {
+                                    pickingCopyDay = false
+                                    copy(from: Parse.isoString(copyDay), to: model.iso, meal: nil)
+                                }
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
             }
             .task { if model.data == nil { await model.load() } }
             .onChange(of: scenePhase) { _, phase in
@@ -315,10 +357,65 @@ struct TodayView: View {
                 .swipeActions {
                     Button(role: .destructive) { delete(e) } label: { Label("Delete", systemImage: "trash") }
                 }
+                .swipeActions(edge: .leading) {
+                    if !model.isToday {
+                        Button { copyEntry(e) } label: { Label("Copy to today", systemImage: "arrow.uturn.forward") }
+                            .tint(.brand)
+                    }
+                }
             }
             Button { addingMeal = meal } label: { Label("Add to \(meal.lowercased())", systemImage: "plus.circle") }
         } header: {
-            HStack { Text(meal); Spacer(); if total > 0 { Text("\(Int(total)) kcal") } }
+            HStack {
+                Text(meal)
+                Spacer()
+                if total > 0 { Text("\(Int(total)) kcal") }
+                Menu {
+                    Button { copy(from: shiftedIso(-1), to: model.iso, meal: meal) } label: {
+                        Label("Copy the day before's \(meal.lowercased()) here", systemImage: "doc.on.doc")
+                    }
+                    if !model.isToday && !entries.isEmpty {
+                        Button { copy(from: model.iso, to: Parse.isoString(Date()), meal: meal) } label: {
+                            Label("Copy this \(meal.lowercased()) to today", systemImage: "arrow.uturn.forward")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.body)
+                }
+                .accessibilityLabel("Copy \(meal)")
+            }
+        }
+    }
+
+    /// Changes when today's meals or weigh-in change, so reminders are rebuilt.
+    private var reminderKey: String {
+        guard let d = model.data, model.isToday else { return "" }
+        return "\(model.iso)|\(Set(d.diary.map(\.meal)).sorted().joined())|\(d.weight?.latestDate ?? "")"
+    }
+
+    private func shiftedIso(_ days: Int) -> String {
+        guard let d = Parse.isoDate(model.iso), let n = Calendar.current.date(byAdding: .day, value: days, to: d) else { return model.iso }
+        return Parse.isoString(n)
+    }
+
+    private func copy(from: String, to: String, meal: String?) {
+        Task {
+            do {
+                let n = try await API.call("copyDiary", [from, to, meal ?? ""], as: Int.self)
+                copyMessage = n == 0 ? "Nothing to copy from that day." : "Copied \(n) item\(n == 1 ? "" : "s")."
+                if to == model.iso { await model.load() } else { model.goToToday() }
+            } catch { model.error = error.localizedDescription }
+        }
+    }
+
+    private func copyEntry(_ e: DiaryEntry) {
+        Task {
+            do {
+                var item: [String: Any] = ["name": e.name, "cals": e.cals, "pro": e.pro, "fib": e.fib]
+                if let g = e.grams { item["grams"] = g }
+                try await API.run("saveFoodItems", [[item], Parse.isoString(Date()), e.meal])
+                copyMessage = "Copied \(e.name) to today."
+            } catch { model.error = error.localizedDescription }
         }
     }
 

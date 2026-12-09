@@ -4,7 +4,11 @@ import UIKit
 
 @main
 struct TeamPRFitnessApp: App {
-    init() { Brand.applyAppearance() }
+    init() {
+        Brand.applyAppearance()
+        // Started here too, so Health can wake the app in the background.
+        HealthSync.shared.startBackgroundObservers()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -23,6 +27,8 @@ struct TeamPRFitnessApp: App {
 struct RootView: View {
     @AppStorage("onboardingDone") private var onboarded = API.mode != nil
     @Environment(\.scenePhase) private var scenePhase
+    @State private var incoming: IncomingRecipe?
+    @State private var incomingError: String?
     var body: some View {
         if !onboarded || API.mode == nil {
             OnboardingView { onboarded = API.mode != nil }
@@ -41,8 +47,20 @@ struct RootView: View {
             }
             .task {
                 await RootView.keepAgeCurrent()
+                HealthSync.shared.startBackgroundObservers()
                 await HealthSync.shared.syncIfDue()
             }
+            .onOpenURL { url in
+                guard url.pathExtension.lowercased() == "prrecipe" else { return }
+                do { incoming = IncomingRecipe(recipe: try SharedRecipe.read(url)) }
+                catch { incomingError = error.localizedDescription }
+            }
+            .sheet(item: $incoming) { r in
+                RecipeEditorView(startName: r.recipe.name, startItems: r.recipe.items, startServings: r.recipe.servings) {}
+            }
+            .alert("Couldn't open that recipe", isPresented: Binding(get: { incomingError != nil }, set: { if !$0 { incomingError = nil } })) {
+                Button("OK") {}
+            } message: { Text(incomingError ?? "") }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await HealthSync.shared.syncIfDue() } }
                 if phase == .background { RootView.backupInBackground() }
