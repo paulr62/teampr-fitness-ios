@@ -219,61 +219,87 @@ struct PlateauBanner: View {
 
 // MARK: - Heart and recovery
 
-struct HealthDayRow: Decodable, Identifiable {
+struct HeartDay: Decodable {
     let iso: String
     let restingHR: Double?
     let hrv: Double?
-    let sleepHours: Double?
-    var id: String { iso }
-    var date: Date { Parse.isoDate(iso) ?? Date() }
+}
+
+struct HeartPoint: Identifiable {
+    let date: Date
+    let value: Double
+    var id: Date { date }
 }
 
 struct HeartRecoveryView: View {
-    @State private var rows: [HealthDayRow] = []
+    @State private var hr: [HeartPoint] = []
+    @State private var hrv: [HeartPoint] = []
     @State private var loaded = false
 
     var body: some View {
         List {
-            if loaded && rows.allSatisfy({ $0.restingHR == nil && $0.hrv == nil }) {
+            if loaded && hr.isEmpty && hrv.isEmpty {
                 Text("No resting heart rate or HRV yet. These come from an Apple Watch through Apple Health (More > Settings > Apple Health).")
                     .foregroundStyle(.secondary)
             }
-            card("Resting heart rate", unit: "bpm", values: rows.map { ($0.date, $0.restingHR) }, lowerIsBetter: true)
-            card("Heart rate variability (HRV)", unit: "ms", values: rows.map { ($0.date, $0.hrv) }, lowerIsBetter: false)
+            if !hr.isEmpty { HeartCard(title: "Resting heart rate", unit: "bpm", points: hr, lowerIsBetter: true) }
+            if !hrv.isEmpty { HeartCard(title: "Heart rate variability (HRV)", unit: "ms", points: hrv, lowerIsBetter: false) }
             Section {
                 Text("Your resting heart rate drops and HRV rises as fitness improves. A resting heart rate a few beats above your usual, or HRV well below it, often follows poor sleep, alcohol, illness, stress or a hard training block. Take it easier that day.")
                     .font(.callout).foregroundStyle(.secondary)
             } footer: { Text("General information, not medical advice. Speak to your GP about any heart rate you're worried about.") }
         }
         .navigationTitle("Heart and recovery")
-        .task {
-            rows = (try? await API.call("getHealthHistory", [90], as: [HealthDayRow].self)) ?? []
-            loaded = true
-        }
+        .task { await load() }
     }
 
-    @ViewBuilder
-    private func card(_ title: String, unit: String, values: [(Date, Double?)], lowerIsBetter: Bool) -> some View {
-        let pts = values.compactMap { d, v in v.map { (d, $0) } }
-        if !pts.isEmpty {
-            let week = Array(pts.suffix(7)).map(\.1), base = Array(pts.dropLast(7).suffix(30)).map(\.1)
-            let w = week.reduce(0, +) / Double(max(1, week.count)), b = base.isEmpty ? w : base.reduce(0, +) / Double(base.count)
-            let diff = w - b
-            Section(title) {
-                Chart(pts, id: \.0) { p in
-                    LineMark(x: .value("Date", p.0), y: .value(unit, p.1)).interpolationMethod(.monotone).foregroundStyle(Color.brand)
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .frame(height: 150)
-                LabeledContent("Last 7 days", value: "\(Int(w.rounded())) \(unit)")
-                LabeledContent("Your usual (30 days before)", value: "\(Int(b.rounded())) \(unit)")
-                let worse = lowerIsBetter ? diff >= 3 : diff <= -b * 0.12
-                let better = lowerIsBetter ? diff <= -2 : diff >= b * 0.08
-                Text(worse ? "Higher strain than usual: prioritise sleep and an easier day."
-                     : better ? "Better than usual: your recovery is looking good."
-                     : "About your usual.")
-                    .font(.callout).foregroundStyle(worse ? .orange : (better ? Color.brand : .secondary))
+    private func load() async {
+        let rows = (try? await API.call("getHealthHistory", [90], as: [HeartDay].self)) ?? []
+        var a: [HeartPoint] = [], b: [HeartPoint] = []
+        for r in rows {
+            guard let d = Parse.isoDate(r.iso) else { continue }
+            if let v = r.restingHR, v > 0 { a.append(HeartPoint(date: d, value: v)) }
+            if let v = r.hrv, v > 0 { b.append(HeartPoint(date: d, value: v)) }
+        }
+        hr = a; hrv = b; loaded = true
+    }
+}
+
+struct HeartCard: View {
+    let title: String
+    let unit: String
+    let points: [HeartPoint]
+    let lowerIsBetter: Bool
+
+    private var recent: Double { avg(Array(points.suffix(7))) }
+    private var usual: Double {
+        let base = Array(points.dropLast(7).suffix(30))
+        return base.isEmpty ? recent : avg(base)
+    }
+    private func avg(_ p: [HeartPoint]) -> Double {
+        p.isEmpty ? 0 : p.map(\.value).reduce(0, +) / Double(p.count)
+    }
+    private var verdict: (text: String, color: Color) {
+        let diff = recent - usual
+        let worse: Bool = lowerIsBetter ? diff >= 3 : diff <= -usual * 0.12
+        let better: Bool = lowerIsBetter ? diff <= -2 : diff >= usual * 0.08
+        if worse { return ("Higher strain than usual: prioritise sleep and an easier day.", .orange) }
+        if better { return ("Better than usual: your recovery is looking good.", Color.brand) }
+        return ("About your usual.", .secondary)
+    }
+
+    var body: some View {
+        Section(title) {
+            Chart(points) { p in
+                LineMark(x: .value("Date", p.date), y: .value(unit, p.value))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(Color.brand)
             }
+            .chartYScale(domain: .automatic(includesZero: false))
+            .frame(height: 150)
+            LabeledContent("Last 7 days", value: "\(Int(recent.rounded())) \(unit)")
+            LabeledContent("Your usual (30 days before)", value: "\(Int(usual.rounded())) \(unit)")
+            Text(verdict.text).font(.callout).foregroundStyle(verdict.color)
         }
     }
 }
