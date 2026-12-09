@@ -77,6 +77,9 @@ struct SendHealthDataIntent: AppIntent {
             else { p["weightUnit"] = weightUnit ?? "lb" }
         }
         let summary = try HealthIngest.ingest(p, ctx: AppData.container.mainContext)
+        if API.mode == .phone {
+            try await API.run("ingestHealth", [p])
+        }
         return .result(value: summary, dialog: IntentDialog(stringLiteral: summary))
     }
 }

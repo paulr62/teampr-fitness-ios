@@ -11,15 +11,28 @@ enum APIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: return "Add your web app URL and API token in Settings first."
+        case .notConfigured: return API.mode == .phone ? "Finish setting up the app first." : "Add your web app URL and API token in Settings first."
         case .server(let m): return m
         case .unreadable(let m): return "The web app sent something unexpected: \(m)"
         }
     }
 }
 
+/// Where the data lives: in your own Google Sheet (through Code.gs on Google's servers),
+/// or only on this phone (the same Code.gs, run on the phone).
+enum DataMode: String { case sheet, phone }
+
 enum API {
     private static let urlKey = "apiURL"
+
+    /// nil until chosen on first launch. Installs set up before phone mode existed count as sheet.
+    static var mode: DataMode? {
+        get {
+            if let raw = UserDefaults.standard.string(forKey: "dataMode") { return DataMode(rawValue: raw) }
+            return (URL(string: url) != nil && url.hasPrefix("https://") && !token.isEmpty) ? .sheet : nil
+        }
+        set { UserDefaults.standard.set(newValue?.rawValue ?? "none", forKey: "dataMode") }
+    }
     private static let tokenKey = "apiToken"
 
     static var url: String {
@@ -32,7 +45,13 @@ enum API {
         set { Keychain.set(tokenKey, newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
-    static var isConfigured: Bool { URL(string: url) != nil && url.hasPrefix("https://") && !token.isEmpty }
+    static var isConfigured: Bool {
+        switch mode {
+        case .phone: return LocalBackend.shared.hasUser
+        case .sheet: return URL(string: url) != nil && url.hasPrefix("https://") && !token.isEmpty
+        case nil: return false
+        }
+    }
 
     /// Calls a Code.gs function and decodes its result.
     static func call<T: Decodable>(_ fn: String, _ args: [Any] = [], as type: T.Type) async throws -> T {
@@ -74,6 +93,10 @@ enum API {
     private struct Wrap<T: Decodable>: Decodable { let r: T }
 
     private static func raw(_ fn: String, _ args: [Any]) async throws -> Data {
+        if mode == .phone {
+            guard isConfigured else { throw APIError.notConfigured }
+            return try await LocalBackend.shared.call(fn, args)
+        }
         guard isConfigured, let u = URL(string: url) else { throw APIError.notConfigured }
         var req = URLRequest(url: u)
         req.httpMethod = "POST"

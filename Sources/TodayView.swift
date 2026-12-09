@@ -64,7 +64,7 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
-                BrandHeader(subtitle: model.isToday ? "Today" : title)
+                BrandHeader(subtitle: (AppPrefs.name.isEmpty ? "" : "Hi \(AppPrefs.name) · ") + (model.isToday ? "Today" : title))
                 if !model.isToday {
                     Section {
                         Button { model.goToToday() } label: {

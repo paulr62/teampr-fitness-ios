@@ -33,7 +33,7 @@ struct CalibrationView: View {
             }
 
             Section {
-                Toggle("Send body fat to my Google Sheet", isOn: $sendToSheet)
+                Toggle(API.mode == .phone ? "Add body fat to my daily health data" : "Send body fat to my Google Sheet", isOn: $sendToSheet)
                     .onChange(of: sendToSheet) { _, v in BodyFat.sendToSheet = v }
                 Button("Recalculate past weigh-ins") { recalculate() }
             }

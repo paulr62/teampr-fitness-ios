@@ -10,9 +10,18 @@ struct SettingsView: View {
     @State private var exerciseMode = "sedentary"
     @State private var exercisePct = 100.0
     @State private var busy = false
+    @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
+    @AppStorage("onboardingDone") private var onboarded = true
+    @State private var confirmSwitch = false
 
     var body: some View {
         Form {
+            if API.mode == .phone {
+                Section("You") {
+                    NavigationLink { ProfileEditView() } label: { Label("Your details", systemImage: "person.crop.circle") }
+                }
+            }
+            if API.mode == .sheet {
             Section {
                 TextField("https://script.google.com/macros/s/…/exec", text: $url, axis: .vertical)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
@@ -24,6 +33,7 @@ struct SettingsView: View {
                 Text("Google Sheet connection")
             } footer: {
                 Text("The URL is your web app's /exec address, the same one your health Shortcut uses. The token comes from running createApiToken() in the Apps Script editor. The token is stored in the iPhone's keychain.")
+            }
             }
 
             if server != nil {
@@ -49,11 +59,33 @@ struct SettingsView: View {
                     }
                     Button("Save targets") { saveTargets() }.disabled(busy)
                 }
-                Section("AI") {
-                    LabeledContent("Gemini key", value: (server?.geminiConfigured ?? false) ? "Set in Apps Script" : "Missing")
-                    if let m = server?.geminiModel { LabeledContent("Model", value: m) }
-                }
             }
+            Section("AI") {
+                if API.mode == .phone {
+                    NavigationLink { GeminiSetupView() } label: {
+                        LabeledContent("Gemini key", value: Gemini.key.isEmpty ? "Not set up" : "Set")
+                    }
+                } else {
+                    LabeledContent("Gemini key", value: (server?.geminiConfigured ?? false) ? "Set in Apps Script" : "Missing")
+                }
+                if let m = server?.geminiModel { LabeledContent("Model", value: m) }
+            }
+            Section {
+                Toggle("Mounjaro tab", isOn: $showMounjaro)
+            } header: { Text("Features") } footer: {
+                Text("Doses, side effects, pen costs and a report for your doctor. Turning it off only hides the tab; nothing is deleted.")
+            }
+            Section {
+                LabeledContent("Your data is kept", value: API.mode == .phone ? "On this iPhone" : "In your Google Sheet")
+                Button("Change where data is kept…") { confirmSwitch = true }
+            } footer: {
+                Text(API.mode == .phone ? "Back up regularly from More > Data on this phone, so you can restore if you lose or replace your iPhone." : "")
+            }
+        }
+        .confirmationDialog("Change where data is kept?", isPresented: $confirmSwitch, titleVisibility: .visible) {
+            Button("Change") { API.mode = nil; onboarded = false }
+        } message: {
+            Text("You'll go back to the welcome screen. Nothing is deleted: data on this phone stays, and switching back shows it again.")
         }
         .navigationTitle("Settings")
         .task { if API.isConfigured { await load() } }
@@ -129,7 +161,8 @@ struct MoreView: View {
             .navigationTitle("More")
             .sheet(item: $sheet) { s in
                 switch s {
-                case .data: DataView()
+                case .data:
+                    if API.mode == .phone { PhoneDataView() } else { DataView() }
                 case .health: HealthCheckView()
                 case .lab: NavigationStack { ScaleLabView().navigationTitle("Scale lab") }
                 case .coach:

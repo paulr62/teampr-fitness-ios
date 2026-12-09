@@ -50,7 +50,7 @@ enum BodyFat {
         if let p = try? ctx.fetch(FetchDescriptor<Profile>()).first, p.feet > 0 {
             return (p.feet * 12 + p.inches) * 2.54
         }
-        return 191
+        return API.mode == .sheet ? 191 : 175
     }
 
     static func setHeight(_ cm: Double) { UserDefaults.standard.set(cm, forKey: "heightCm") }
@@ -59,8 +59,11 @@ enum BodyFat {
         let h = heightCm(ctx)
         let pairs = ((try? ctx.fetch(FetchDescriptor<CalibrationPair>())) ?? []).filter { $0.included && $0.impedance > 0 }
         guard !pairs.isEmpty else {
-            // No pairs: Deurenberg's constant for a man of about 50 at your height.
-            let c = 15.34 * h / 100 - 0.127 * 50 + 4.56 - 12.44
+            // No pairs: Deurenberg's constant for your age and sex at your height.
+            let b = UserDefaults.standard.double(forKey: "birthday")
+            let age = b > 0 ? Double(Calendar.current.dateComponents([.year], from: Date(timeIntervalSince1970: b), to: Date()).year ?? 45) : 45
+            let male = (UserDefaults.standard.string(forKey: "sex") ?? "Male") != "Female"
+            let c = 15.34 * h / 100 - 0.127 * age + (male ? 4.56 : 0) - 12.44
             return Fit(a: priorA, b: priorB, c: c, pairs: 0, error: nil)
         }
         // Normal equations with a ridge penalty on a and b towards the published values.
@@ -104,7 +107,8 @@ enum BodyFat {
     /// The 7 Dec reading was taken clothed in the evening, so it is left out.
     static func seedIfNeeded(_ ctx: ModelContext) {
         let key = "bodyFatSeeded.v1"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        // These are Paul's readings: only for the original Google Sheet install.
+        guard API.mode == .sheet, !UserDefaults.standard.bool(forKey: key) else { return }
         ctx.insert(CalibrationPair(iso: "2026-12-08", lbs: 215.8, impedance: 505.0, bodyFat: 25.0, note: "Morning"))
         ctx.insert(CalibrationPair(iso: "2026-12-09", lbs: 216.3, impedance: 503.0, bodyFat: 25.0, note: "Morning"))
         let evening = CalibrationPair(iso: "2026-12-07", lbs: 219.7, impedance: 432.0, bodyFat: 25.1, note: "Evening, clothed")

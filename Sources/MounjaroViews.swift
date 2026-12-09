@@ -132,7 +132,13 @@ struct MounjaroTab: View {
                     Section {
                         Button { sheet = .ask } label: { Label("Ask about my Mounjaro", systemImage: "bubble.left.and.text.bubble.right") }
                         Button { makeReport() } label: { Label("PDF report for my GP", systemImage: "doc.richtext") }
-                        if let reportURL { Link("Open the report in Google Drive", destination: reportURL) }
+                        if let reportURL {
+                            if reportURL.isFileURL {
+                                ShareLink(item: reportURL) { Label("Share or save the PDF report", systemImage: "square.and.arrow.up") }
+                            } else {
+                                Link("Open the report in Google Drive", destination: reportURL)
+                            }
+                        }
                     } footer: {
                         Text("Levels are estimates from average published figures for tirzepatide, not blood tests, and not medical advice. For anything about your dose, speak to your prescriber or pharmacist. If you're seriously unwell, call 999; if you're unsure, NHS 111.")
                     }
