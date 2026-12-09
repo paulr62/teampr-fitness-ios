@@ -16,6 +16,7 @@ final class HealthSync: ObservableObject {
 
     @Published var busy = false
     @Published var status: String?
+    @Published var progress: String?
 
     private let store = HKHealthStore()
 
@@ -62,7 +63,9 @@ final class HealthSync: ObservableObject {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         var sent = 0
+        defer { progress = nil }
         for back in stride(from: days - 1, through: 0, by: -1) {
+            if days > 7 { progress = "Day \(days - back) of \(days)…" }
             guard let day = cal.date(byAdding: .day, value: -back, to: today) else { continue }
             do {
                 let p = try await payload(for: day)
@@ -221,10 +224,17 @@ struct HealthSyncSettings: View {
                 }
             if enabled {
                 Toggle("Include weight and body fat from Health", isOn: $importWeight)
-                Button {
-                    Task { await sync.sync(days: 30) }
+                Menu {
+                    Button("Last 30 days") { Task { await sync.sync(days: 30) } }
+                    Button("Last 90 days") { Task { await sync.sync(days: 90) } }
+                    Button("Last year") { Task { await sync.sync(days: 365) } }
+                    Button("Last 2 years") { Task { await sync.sync(days: 730) } }
+                    Button("Last 5 years") { Task { await sync.sync(days: 1826) } }
                 } label: {
-                    HStack { Text("Sync the last 30 days now"); if sync.busy { Spacer(); ProgressView() } }
+                    HStack {
+                        Text("Sync history now…")
+                        if sync.busy { Spacer(); Text(sync.progress ?? "").font(.caption).foregroundStyle(.secondary); ProgressView() }
+                    }
                 }
                 .disabled(sync.busy)
                 if let l = sync.lastSync {
@@ -239,7 +249,7 @@ struct HealthSyncSettings: View {
         } header: {
             Text("Apple Health")
         } footer: {
-            Text("Reads steps, active energy, exercise minutes, resting heart rate, HRV, sleep, workouts, and (if switched on) weight and body fat whenever you open the app. This replaces the Shortcut, so you can turn its automation off. If INSMART already puts your weight in Health, don't also save scale weigh-ins to Health, or you'll get duplicates.")
+            Text("Reads steps, active energy, exercise minutes, resting heart rate, HRV, sleep, workouts, and (if switched on) weight and body fat whenever you open the app. This replaces the Shortcut, so you can turn its automation off. Syncing history again is safe: each day is replaced, not added twice. Keep the app open while a long sync runs. If INSMART already puts your weight in Health, don't also save scale weigh-ins to Health, or you'll get duplicates.")
         }
     }
 }
