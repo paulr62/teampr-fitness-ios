@@ -262,7 +262,7 @@ struct WeighInView: View {
                         HStack {
                             stat(String(format: "%.1f%%", r.percent), "Body fat", .brand)
                             stat(Units.w(r.fatLbs), "Fat", .orange)
-                            stat(Units.w(r.leanLbs), "Lean", .cyan)
+                            stat(Units.w(r.leanLbs), "Lean", Color.water)
                         }
                         .padding(.vertical, 4)
                     }

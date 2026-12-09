@@ -24,11 +24,11 @@ enum Density {
 
     static func color(_ grade: String) -> Color {
         switch grade {
-        case "A": return .brand
-        case "B": return Color(red: 0.55, green: 0.8, blue: 0.2)
-        case "C": return .yellow
-        case "D": return .orange
-        default: return .red
+        case "A": return .protein
+        case "B": return .brand
+        case "C": return .fibre
+        case "D": return .over
+        default: return Color(red: 0.79, green: 0.42, blue: 0.42)
         }
     }
 

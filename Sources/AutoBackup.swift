@@ -58,9 +58,9 @@ enum AutoBackup {
             if let e = coordError ?? writeError { throw e }
             prune(folder)
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey)
-            return "✅ Backed up to \(folder.lastPathComponent)."
+            return "Backed up to \(folder.lastPathComponent)."
         } catch {
-            return "❌ Automatic backup failed: \(error.localizedDescription)"
+            return "Automatic backup failed: \(error.localizedDescription)"
         }
     }
 
@@ -126,7 +126,7 @@ struct AutoBackupSection: View {
                     folder = AutoBackup.folderName
                     busy = true
                     Task { status = await AutoBackup.runIfDue(force: true); busy = false }
-                } catch { status = "❌ \(error.localizedDescription)" }
+                } catch { status = "\(error.localizedDescription)" }
             case .failure:
                 if folder == nil { enabled = false }
             }

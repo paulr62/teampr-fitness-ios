@@ -23,7 +23,7 @@ struct SettingsView: View {
         Form {
             if API.mode == .phone {
                 Section("You") {
-                    NavigationLink { ProfileEditView() } label: { Label("Your details", systemImage: "person.crop.circle") }
+                    NavigationLink { ProfileEditView() } label: { IconLabel("Your details", "person.crop.circle") }
                 }
             }
             if API.mode == .sheet {
@@ -132,9 +132,9 @@ struct SettingsView: View {
         do {
             let s = try await API.call("getSettings", as: ServerSettings.self)
             apply(s)
-            status = "✅ Connected to your Google Sheet."
+            status = "Connected to your Google Sheet."
         } catch {
-            status = "❌ \(error.localizedDescription)"
+            status = "\(error.localizedDescription)"
         }
     }
 
@@ -160,9 +160,9 @@ struct SettingsView: View {
             do {
                 let s = try await API.call("saveSettings", [body], as: ServerSettings.self)
                 apply(s)
-                status = "✅ Targets saved and recalculated."
+                status = "Targets saved and recalculated."
             } catch {
-                status = "❌ \(error.localizedDescription)"
+                status = "\(error.localizedDescription)"
             }
         }
     }
@@ -178,22 +178,22 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section("Get fit and learn") {
-                    NavigationLink { WorkoutPlanView() } label: { Label("Workouts", systemImage: "dumbbell") }
-                    NavigationLink { LearnView() } label: { Label("Learn", systemImage: "graduationcap") }
-                    Button { sheet = .coach } label: { Label("Ask my coach", systemImage: "bubble.left.and.text.bubble.right") }
+                    NavigationLink { WorkoutPlanView() } label: { IconLabel("Workouts", "dumbbell") }
+                    NavigationLink { LearnView() } label: { IconLabel("Learn", "graduationcap") }
+                    Button { sheet = .coach } label: { IconLabel("Ask my coach", "bubble.left.and.text.bubble.right") }
                 }
                 if showMounjaro {
                     Section("Health") {
-                        NavigationLink { MounjaroTab(embedded: true) } label: { Label("Mounjaro", systemImage: "syringe") }
+                        NavigationLink { MounjaroTab(embedded: true) } label: { IconLabel("Mounjaro", "syringe") }
                     }
                 }
                 Section("App") {
-                NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
-                NavigationLink { RemindersView() } label: { Label("Reminders", systemImage: "bell") }
-                Button { UserDefaults.standard.set(false, forKey: "tourDone") } label: { Label("Show the tour again", systemImage: "questionmark.circle") }
-                Button { sheet = .data } label: { Label("Data on this phone", systemImage: "externaldrive") }
-                Button { sheet = .health } label: { Label("HealthKit check", systemImage: "heart.text.square") }
-                Button { sheet = .lab } label: { Label("Scale lab", systemImage: "waveform.path.ecg") }
+                NavigationLink { SettingsView() } label: { IconLabel("Settings", "gearshape") }
+                NavigationLink { RemindersView() } label: { IconLabel("Reminders", "bell") }
+                Button { UserDefaults.standard.set(false, forKey: "tourDone") } label: { IconLabel("Show the tour again", "questionmark.circle") }
+                Button { sheet = .data } label: { IconLabel("Data on this phone", "externaldrive") }
+                Button { sheet = .health } label: { IconLabel("HealthKit check", "heart.text.square") }
+                Button { sheet = .lab } label: { IconLabel("Scale lab", "waveform.path.ecg") }
                 }
             }
             .navigationTitle("More")

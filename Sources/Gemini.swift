@@ -11,7 +11,7 @@ enum Gemini {
     /// Asks Google which models the key can use: a quick, free check that the key works.
     static func test(_ key: String) async -> String {
         guard !key.isEmpty, let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=5") else {
-            return "❌ Paste your key first."
+            return "Paste your key first."
         }
         var req = URLRequest(url: url)
         req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
@@ -19,13 +19,13 @@ enum Gemini {
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 200 { return "✅ Key works. Food photos, descriptions, the coach and meal plans are ready." }
+            if code == 200 { return "Key works. Food photos, descriptions, the coach and meal plans are ready." }
             let msg = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
                 .flatMap { $0["error"] as? [String: Any] }?["message"] as? String
-            if code == 400 || code == 403 { return "❌ Google didn't accept that key. Check you copied all of it (it starts with AIza). \(msg ?? "")" }
-            return "❌ Error \(code). \(msg ?? "")"
+            if code == 400 || code == 403 { return "Google didn't accept that key. Check you copied all of it (it starts with AIza). \(msg ?? "")" }
+            return "Error \(code). \(msg ?? "")"
         } catch {
-            return "❌ Couldn't reach Google: \(error.localizedDescription)"
+            return "Couldn't reach Google: \(error.localizedDescription)"
         }
     }
 }
@@ -107,7 +107,7 @@ struct GeminiSetupView: View {
         status = "Testing…"
         Task {
             let result = await Gemini.test(key)
-            if result.hasPrefix("✅") {
+            if result.hasPrefix("") {
                 Gemini.key = key
                 onDone?()
             }

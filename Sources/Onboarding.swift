@@ -319,9 +319,9 @@ struct ProfileEditView: View {
         Task {
             do {
                 try await LocalBackend.shared.saveProfile(p)
-                status = "✅ Saved. Targets recalculated."
+                status = "Saved. Targets recalculated."
             } catch {
-                status = "❌ \(error.localizedDescription)"
+                status = "\(error.localizedDescription)"
             }
         }
     }

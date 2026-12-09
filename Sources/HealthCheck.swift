@@ -36,7 +36,7 @@ final class HealthCheckModel: ObservableObject {
         do {
             try await store.requestAuthorization(toShare: writeTypes, read: readTypes)
         } catch {
-            status = "❌ HealthKit refused the request: \(error.localizedDescription)\n\nThis normally means the app was signed without the HealthKit entitlement."
+            status = "HealthKit refused the request: \(error.localizedDescription)\n\nThis normally means the app was signed without the HealthKit entitlement."
             rows = []
             return
         }
@@ -79,7 +79,7 @@ final class HealthCheckModel: ObservableObject {
         rows = out
         let found = out.filter { $0.1 != "none found" }.count
         status = found > 0
-            ? "✅ HealthKit works. \(found) of \(out.count) checks returned data."
+            ? "HealthKit works. \(found) of \(out.count) checks returned data."
             : "⚠️ The request went through but nothing came back. Check Settings > Health > Data Access & Devices > PR Weight and Fitness and turn every category on, then run the check again."
     }
 

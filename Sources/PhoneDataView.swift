@@ -59,7 +59,7 @@ struct PhoneDataView: View {
                           defaultFilename: "PR Weight and Fitness backup \(Parse.isoString(Date()))") { result in
                 if case .success = result {
                     lastBackup = Date().timeIntervalSince1970
-                    status = "✅ Backup saved."
+                    status = "Backup saved."
                 }
             }
             .fileImporter(isPresented: $importing,
@@ -72,7 +72,7 @@ struct PhoneDataView: View {
                     pending = importKind == .backup ? data : try PhoneStoreImport.fromWorkbook(WorkbookReader.xlsx(data))
                     confirmReplace = true
                 } catch {
-                    status = "❌ \(error.localizedDescription)"
+                    status = "\(error.localizedDescription)"
                 }
             }
             .confirmationDialog("Replace everything on this phone?", isPresented: $confirmReplace, titleVisibility: .visible) {
@@ -96,7 +96,7 @@ struct PhoneDataView: View {
                 doc = BackupDocument(data: try await FullBackup.export())
                 exporting = true
             } catch {
-                status = "❌ \(error.localizedDescription)"
+                status = "\(error.localizedDescription)"
             }
         }
     }
@@ -107,9 +107,9 @@ struct PhoneDataView: View {
             do {
                 if importKind == .backup { try await FullBackup.restore(pending) }
                 else { try await LocalBackend.shared.replaceStore(pending) }
-                status = "✅ Done. Pull down on Today to refresh."
+                status = "Done. Pull down on Today to refresh."
             } catch {
-                status = "❌ \(error.localizedDescription)"
+                status = "\(error.localizedDescription)"
             }
         }
     }

@@ -3,8 +3,8 @@ import WatchConnectivity
 import WidgetKit
 
 private enum W {
-    static let lime = Color(red: 148 / 255, green: 233 / 255, blue: 44 / 255)
-    static let water = Color(red: 0.35, green: 0.75, blue: 1.0)
+    static let lime = Color(red: 168 / 255, green: 201 / 255, blue: 127 / 255)
+    static let water = Color(red: 95 / 255, green: 184 / 255, blue: 194 / 255)
 }
 
 private func n(_ v: Double) -> String { Int(v.rounded()).formatted() }
@@ -152,9 +152,9 @@ struct WatchHome: View {
             if let s = m.today {
                 VStack(spacing: 10) {
                     ring(s)
-                    row("Protein", "\(n(s.protein))/\(n(s.proteinTarget)) g", s.proteinTarget > 0 ? s.protein / s.proteinTarget : 0, W.lime)
-                    row("Fibre", "\(n(s.fibre))/\(n(s.fibreTarget)) g", s.fibreTarget > 0 ? s.fibre / s.fibreTarget : 0, .brown)
-                    row("Steps", n(s.steps), s.stepTarget > 0 ? s.steps / s.stepTarget : 0, .orange)
+                    row("Protein", "\(n(s.protein))/\(n(s.proteinTarget)) g", s.proteinTarget > 0 ? s.protein / s.proteinTarget : 0, Color(red: 127 / 255, green: 167 / 255, blue: 224 / 255))
+                    row("Fibre", "\(n(s.fibre))/\(n(s.fibreTarget)) g", s.fibreTarget > 0 ? s.fibre / s.fibreTarget : 0, Color(red: 217 / 255, green: 165 / 255, blue: 91 / 255))
+                    row("Steps", n(s.steps), s.stepTarget > 0 ? s.steps / s.stepTarget : 0, Color(red: 179 / 255, green: 157 / 255, blue: 219 / 255))
                     row("Water", String(format: "%.1f / %.1f L", s.waterMl / 1000, s.waterTarget / 1000),
                         s.waterTarget > 0 ? s.waterMl / s.waterTarget : 0, W.water)
                     HStack {
@@ -199,7 +199,7 @@ struct WatchHome: View {
             Circle().stroke(Color.white.opacity(0.15), lineWidth: 10)
             Circle()
                 .trim(from: 0, to: min(1, s.target > 0 ? s.eaten / s.target : 0))
-                .stroke(over ? Color.red : W.lime, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                .stroke(over ? Color(red: 224 / 255, green: 135 / 255, blue: 106 / 255) : W.lime, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Text(n(abs(s.left))).font(.system(size: 26, weight: .bold, design: .rounded))

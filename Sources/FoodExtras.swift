@@ -126,7 +126,7 @@ struct FreezerView: View {
                         }
                         Spacer()
                         Text("\(Int(f.portions))").font(.title3.bold()).foregroundStyle(Color.brand)
-                        Image(systemName: "snowflake").foregroundStyle(.cyan)
+                        Image(systemName: "snowflake").foregroundStyle(Color.water)
                     }
                 }
                 .swipeActions {

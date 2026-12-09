@@ -42,7 +42,13 @@ struct RewardsSection: View {
             NavigationLink {
                 BadgesView(badges: a.badges)
             } label: {
-                Label("Badges: \(a.earned) of \(a.badges.count) earned", systemImage: "medal")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Badges · \(a.earned) of \(a.badges.count)").font(.subheadline.weight(.semibold))
+                    HStack(spacing: 10) {
+                        ForEach(Array(a.badges.sorted { $0.earned && !$1.earned }.prefix(5))) { b in BadgeMedal(badge: b, size: 44) }
+                    }
+                }
+                .padding(.vertical, 4)
             }
         } header: {
             Text("This week")
@@ -66,20 +72,61 @@ struct BadgesView: View {
             LazyVGrid(columns: cols, spacing: 12) {
                 ForEach(badges.sorted { $0.earned && !$1.earned }) { b in
                     VStack(spacing: 6) {
-                        Text(b.icon).font(.system(size: 38))
-                            .grayscale(b.earned ? 0 : 1).opacity(b.earned ? 1 : 0.35)
-                        Text(b.title).font(.caption.weight(.bold)).multilineTextAlignment(.center)
+                        BadgeMedal(badge: b, size: 60)
+                        Text(b.title).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+                            .foregroundStyle(b.earned ? Color.primary : Color.brandMuted)
                         Text(b.detail).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, minHeight: 130)
                     .padding(8)
                     .background(Color.brandCard, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(b.earned ? Color.brand : .clear, lineWidth: 1.5))
                 }
             }
             .padding()
         }
         .background(Color.brandBackground)
         .navigationTitle("Badges")
+    }
+}
+
+/// A badge as a line icon in a ring: sage when earned, grey when not.
+struct BadgeMedal: View {
+    let badge: ProgressData.Achievements.Badge
+    var size: CGFloat = 56
+
+    static func symbol(_ id: String) -> String {
+        switch id {
+        case "first-weigh": return "scalemass"
+        case "weigh-7": return "calendar.badge.checkmark"
+        case "log-7": return "list.bullet.clipboard"
+        case "log-30": return "calendar"
+        case "log-100": return "rosette"
+        case "cal-7": return "target"
+        case "protein-7": return "bolt.fill"
+        case "fibre-7": return "leaf.fill"
+        case "steps-10k": return "shoeprints.fill"
+        case "steps-7": return "figure.walk"
+        case "water-7": return "drop.fill"
+        case "water-30": return "drop.circle"
+        case "workouts-10": return "dumbbell.fill"
+        case "workouts-50": return "trophy.fill"
+        case "lost-5": return "star.fill"
+        case "lost-14": return "medal.fill"
+        case "lost-28": return "flame.fill"
+        case "lost-42": return "arrow.down.circle.fill"
+        case "goal": return "flag.checkered"
+        default: return "seal"
+        }
+    }
+
+    var body: some View {
+        let tint: Color = badge.earned ? .brand : Color(white: 0.3)
+        Image(systemName: Self.symbol(badge.id))
+            .font(.system(size: size * 0.38, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background((badge.earned ? Color.brand.opacity(0.12) : Color.brandCard), in: Circle())
+            .overlay(Circle().stroke(badge.earned ? Color.brand : Color.brandLine, lineWidth: 2))
+            .accessibilityLabel("\(badge.title)\(badge.earned ? ", earned" : ", not yet")")
     }
 }

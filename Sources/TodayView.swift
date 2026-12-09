@@ -81,18 +81,18 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
-                BrandHeader(subtitle: AppPrefs.name.isEmpty ? "" : "Hi \(AppPrefs.name)")
                 Section {
                     DateBar(iso: model.iso, isToday: model.isToday,
                             onShift: { model.shift($0) }, onPick: { model.jump(to: $0) }, onToday: { model.goToToday() })
                 }
-                .listRowBackground(model.isToday ? Color.brandCard : Color.orange.opacity(0.18))
+                .listRowBackground(model.isToday ? Color.clear : Color.fibre.opacity(0.12))
                 if let e = model.error {
                     Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 }
                 if let d = model.data {
                     if model.loading {
-                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Updating from your sheet…").font(.footnote).foregroundStyle(.secondary) }
+                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Updating…").font(.footnote).foregroundStyle(.secondary) }
+                            .listRowBackground(Color.clear)
                     }
                     Section {
                         CalorieSummary(data: d)
@@ -115,7 +115,7 @@ struct TodayView: View {
                             Text("Small, high-protein bites help you reach your protein when you don't feel like a meal. Tap to add to snacks.")
                         }
                     }
-                    Section("Today's goals") { goalsCard(d) }
+                    Section { goalsCard(d) }
                     if let w = d.weekBudget { Section { weekCard(w) } header: { Text("This week") } }
                     Section("Weight") { weightCard(d) }
                     Section("Activity & recovery") { healthCard(d) }
@@ -302,7 +302,7 @@ struct TodayView: View {
         switch status {
         case "above": return "Your trend is above it: ease back a little for a week or two."
         case "below": return "Your trend is below it: you can eat a little more."
-        case "in": return "You're inside it. 👍"
+        case "in": return "You're inside it."
         default: return ""
         }
     }
@@ -312,31 +312,37 @@ struct TodayView: View {
         let stepGoal = d.targetSteps ?? 8000
         let workedOut = !(d.workouts ?? []).isEmpty
         let logged = d.consumedCalories >= 800
-        HStack(spacing: 4) {
-            GoalRing(icon: "flame", label: "Calories", value: "\(Int(d.consumedCalories))",
-                     progress: d.dayTarget > 0 ? d.consumedCalories / d.dayTarget : 0,
-                     done: logged && d.consumedCalories <= d.dayTarget + 50, over: d.consumedCalories > d.dayTarget + 50)
-            GoalRing(icon: "bolt.heart", label: "Protein", value: "\(Int(d.consumedProtein))g",
-                     progress: d.consumedProtein / max(1, d.targetProtein ?? 1), done: d.consumedProtein >= (d.targetProtein ?? 0) * 0.9)
-            GoalRing(icon: "leaf", label: "Fibre", value: "\(Int(d.consumedFiber))g",
-                     progress: d.consumedFiber / max(1, d.targetFiber ?? 1), done: d.consumedFiber >= (d.targetFiber ?? 0) * 0.9)
+        let water = d.water?.ml ?? 0, waterGoal = d.water?.target ?? 2500
+        let _ = logged
+        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+            GridRow {
+                MetricTile(symbol: "bolt.fill", title: "Protein", tint: .protein,
+                           value: "\(Int(d.consumedProtein))", of: "/ \(Int(d.targetProtein ?? 0)) g",
+                           progress: d.consumedProtein / max(1, d.targetProtein ?? 1))
+                MetricTile(symbol: "leaf.fill", title: "Fibre", tint: .fibre,
+                           value: "\(Int(d.consumedFiber))", of: "/ \(Int(d.targetFiber ?? 0)) g",
+                           progress: d.consumedFiber / max(1, d.targetFiber ?? 1))
+            }
+            GridRow {
+                MetricTile(symbol: "drop.fill", title: "Water", tint: .water,
+                           value: String(format: "%.1f", water / 1000), of: String(format: "/ %.1f L", waterGoal / 1000),
+                           progress: water / max(1, waterGoal)) {
+                    HStack(spacing: 6) {
+                        Button("+250") { addWater(250) }.buttonStyle(TileButton(tint: .water))
+                        Button("+500") { addWater(500) }.buttonStyle(TileButton(tint: .water))
+                    }
+                }
+                .contextMenu { Button("Take off 250 ml", systemImage: "minus.circle") { addWater(-250) } }
+                MetricTile(symbol: "figure.walk", title: "Steps", tint: .steps,
+                           value: Int(steps).formatted(), of: "/ \(Int(stepGoal).formatted())",
+                           progress: steps / max(1, stepGoal))
+            }
         }
-        HStack(spacing: 4) {
-            GoalRing(icon: "figure.walk", label: "Steps", value: steps >= 1000 ? String(format: "%.1fk", steps / 1000) : "\(Int(steps))",
-                     progress: steps / max(1, stepGoal), done: steps >= stepGoal)
-            GoalRing(icon: "drop", label: "Water", value: String(format: "%.1fL", (d.water?.ml ?? 0) / 1000),
-                     progress: (d.water?.ml ?? 0) / max(1, d.water?.target ?? 2500), done: (d.water?.ml ?? 0) >= (d.water?.target ?? 2500))
-            GoalRing(icon: "dumbbell", label: "Workout", value: workedOut ? "Done" : "–",
-                     progress: workedOut ? 1 : 0, done: workedOut)
-        }
-        HStack {
-            Image(systemName: "drop.fill").foregroundStyle(.cyan)
-            Text("\(Int(d.water?.ml ?? 0)) / \(Int(d.water?.target ?? 2500)) ml").monospacedDigit()
-            Spacer()
-            Button { addWater(-250) } label: { Image(systemName: "minus.circle") }
-                .buttonStyle(.borderless).disabled((d.water?.ml ?? 0) <= 0)
-            Button("+250") { addWater(250) }.buttonStyle(.bordered).controlSize(.small)
-            Button("+500") { addWater(500) }.buttonStyle(.bordered).controlSize(.small)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        if workedOut {
+            Label("Workout done today", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Color.brand)
+                .listRowBackground(Color.clear)
         }
     }
 
@@ -564,43 +570,52 @@ struct CalorieSummary: View {
         let target = data.dayTarget
         let eaten = data.consumedCalories
         let left = target - eaten
-        VStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 16)
-                Circle()
-                    .trim(from: 0, to: target > 0 ? min(1, eaten / target) : 0)
-                    .stroke(left >= 0 ? Color.brand : Color.red, style: StrokeStyle(lineWidth: 16, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack {
-                    Text("\(Int(abs(left)))").font(.system(size: 40, weight: .bold, design: .rounded))
-                    Text(left >= 0 ? "kcal left" : "kcal over").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 20) {
+                ZStack {
+                    Circle().stroke(Color.brandLine, lineWidth: 12)
+                    Circle()
+                        .trim(from: 0, to: target > 0 ? min(1, eaten / target) : 0)
+                        .stroke(left >= 0 ? Color.brand : Color.over, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.6), value: eaten)
+                    VStack(spacing: 0) {
+                        Text(Int(abs(left)).formatted())
+                            .font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(left >= 0 ? "kcal left" : "kcal over").font(.caption).foregroundStyle(left >= 0 ? Color.brandMuted : Color.over)
+                    }
                 }
-            }
-            .frame(width: 180, height: 180)
-            .padding(.top, 6)
-
-            HStack {
-                stat("Eaten", "\(Int(eaten))")
-                stat("Target", "\(Int(target))")
-                if let b = data.exercise?.bonus, b > 0 { stat("Earned", "+\(Int(b))") }
-            }
-            macro("Protein", data.consumedProtein, data.targetProtein ?? 0, .blue)
-            macro("Fibre", data.consumedFiber, data.targetFiber ?? 0, .brown)
-            if let s = Density.score(cals: data.consumedCalories, pro: data.consumedProtein, fib: data.consumedFiber),
-               data.consumedCalories >= 200 {
-                let g = Density.grade(s)
-                HStack(spacing: 8) {
-                    DensityChip(cals: data.consumedCalories, pro: data.consumedProtein, fib: data.consumedFiber, showScore: true)
-                    Text("Food quality today: \(Density.meaning(g).lowercased())").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
+                .frame(width: 132, height: 132)
+                VStack(alignment: .leading, spacing: 12) {
+                    figure("Eaten", Int(eaten).formatted(), "of \(Int(target).formatted())")
+                    if let b = data.exercise?.bonus, b > 0 { figure("Activity added", "+\(Int(b))", nil) }
+                    if let s = Density.score(cals: eaten, pro: data.consumedProtein, fib: data.consumedFiber), eaten >= 200 {
+                        HStack(spacing: 6) {
+                            DensityChip(cals: eaten, pro: data.consumedProtein, fib: data.consumedFiber)
+                            Text("Food quality").font(.caption).foregroundStyle(Color.brandMuted)
+                        }
+                        .accessibilityLabel("Food quality today: \(Density.meaning(Density.grade(s)))")
+                    }
                 }
+                Spacer(minLength: 0)
             }
             if let top = data.exercise?.topUp, top > 0 {
                 Text("Topped up to the \(Int(data.exercise?.floor ?? 0)) kcal safety minimum.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+    }
+
+    private func figure(_ label: String, _ value: String, _ of: String?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.caption).foregroundStyle(Color.brandMuted)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+                if let of { Text(of).font(.footnote).foregroundStyle(Color.brandMuted) }
+            }
+        }
     }
 
     private func stat(_ label: String, _ value: String) -> some View {
@@ -720,7 +735,8 @@ struct EditEntryView: View {
 
 // MARK: - Date bar
 
-/// A big, obvious date with arrows either side. Tap the date to pick a day; swipe to move.
+/// The date heading: "TODAY" over the full date, round arrows either side.
+/// Tap the date to pick a day; swipe to move.
 struct DateBar: View {
     let iso: String
     let isToday: Bool
@@ -743,34 +759,24 @@ struct DateBar: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             HStack {
-                Button { onShift(-1) } label: {
-                    Image(systemName: "chevron.left.circle.fill").font(.system(size: 34))
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Previous day")
+                roundButton("chevron.left", "Previous day") { onShift(-1) }
                 Spacer()
                 Button { picked = date; picking = true } label: {
                     VStack(spacing: 2) {
-                        Text(relative).font(.caption.weight(.heavy)).foregroundStyle(isToday ? Color.brand : .orange)
-                        Text(date.formatted(.dateTime.weekday(.wide))).font(.title2.weight(.bold)).foregroundStyle(.primary)
-                        HStack(spacing: 4) {
-                            Text(date.formatted(.dateTime.day().month(.wide).year()))
-                            Image(systemName: "calendar")
-                        }
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        Text(relative).font(.caption2.weight(.semibold)).tracking(1.2)
+                            .foregroundStyle(isToday ? Color.brand : Color.fibre)
+                        Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                            .font(.title3.weight(.bold)).foregroundStyle(.primary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 .buttonStyle(.borderless)
+                .accessibilityHint("Pick a day")
                 Spacer()
-                Button { onShift(1) } label: {
-                    Image(systemName: "chevron.right.circle.fill").font(.system(size: 34))
-                }
-                .buttonStyle(.borderless)
-                .disabled(isToday)
-                .opacity(isToday ? 0.25 : 1)
-                .accessibilityLabel("Next day")
+                roundButton("chevron.right", "Next day") { onShift(1) }
+                    .disabled(isToday).opacity(isToday ? 0.35 : 1)
             }
             if !isToday {
                 Button { onToday() } label: {
@@ -780,13 +786,14 @@ struct DateBar: View {
                 .controlSize(.small)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 30).onEnded { v in
             guard abs(v.translation.width) > abs(v.translation.height) else { return }
             if v.translation.width < -60 && !isToday { onShift(1) }
             else if v.translation.width > 60 { onShift(-1) }
         })
+        .sensoryFeedback(.selection, trigger: iso)
         .sheet(isPresented: $picking) {
             NavigationStack {
                 DatePicker("Day", selection: $picked, in: ...Date(), displayedComponents: .date)
@@ -801,6 +808,84 @@ struct DateBar: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+
+    private func roundButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .background(Color.brandCard, in: Circle())
+                .overlay(Circle().stroke(Color.brandLine, lineWidth: 1))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+    }
+}
+
+/// One measure as a tile: icon and name, the figure, and a thin bar.
+struct MetricTile<Extra: View>: View {
+    let symbol: String
+    let title: String
+    let tint: Color
+    let value: String
+    let of: String
+    let progress: Double
+    @ViewBuilder var extra: () -> Extra
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol)
+                .font(.footnote).foregroundStyle(Color.brandMuted)
+                .labelStyle(TintedIconLabel(tint: tint))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
+                    .contentTransition(.numericText())
+                Text(of).font(.footnote).foregroundStyle(Color.brandMuted)
+            }
+            if Extra.self == EmptyView.self {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.brandLine)
+                        Capsule().fill(tint).frame(width: g.size.width * min(1, max(0, progress)))
+                            .animation(.easeOut(duration: 0.5), value: progress)
+                    }
+                }
+                .frame(height: 6)
+            } else {
+                extra()
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.brandCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+extension MetricTile where Extra == EmptyView {
+    init(symbol: String, title: String, tint: Color, value: String, of: String, progress: Double) {
+        self.init(symbol: symbol, title: title, tint: tint, value: value, of: of, progress: progress) { EmptyView() }
+    }
+}
+
+struct TintedIconLabel: LabelStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) { configuration.icon.foregroundStyle(tint); configuration.title }
+    }
+}
+
+/// Small soft buttons inside a tile (e.g. +250 water).
+struct TileButton: ButtonStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .background(tint.opacity(configuration.isPressed ? 0.3 : 0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed)
     }
 }
 

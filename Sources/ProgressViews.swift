@@ -246,13 +246,13 @@ struct ProgressTab: View {
                 }
 
                 Section {
-                    NavigationLink { WorkoutsView() } label: { Label("Workouts", systemImage: "figure.run") }
-                    NavigationLink { HealthHistoryView() } label: { Label("Health history", systemImage: "heart.text.square") }
-                    NavigationLink { PatternsView() } label: { Label("Patterns", systemImage: "lightbulb") }
-                    NavigationLink { ReportsView() } label: { Label("Report for your GP, and export", systemImage: "doc.text") }
-                    NavigationLink { WeeklyReviewView() } label: { Label("Weekly review", systemImage: "text.bubble") }
-                    NavigationLink { PlateauView() } label: { Label("Plateau check", systemImage: "pause.circle") }
-                    NavigationLink { HeartRecoveryView() } label: { Label("Heart and recovery", systemImage: "heart.text.square") }
+                    NavigationLink { WorkoutsView() } label: { IconLabel("Workouts", "figure.run") }
+                    NavigationLink { HealthHistoryView() } label: { IconLabel("Health history", "heart.text.square") }
+                    NavigationLink { PatternsView() } label: { IconLabel("Patterns", "lightbulb") }
+                    NavigationLink { ReportsView() } label: { IconLabel("Report for your GP, and export", "doc.text") }
+                    NavigationLink { WeeklyReviewView() } label: { IconLabel("Weekly review", "text.bubble") }
+                    NavigationLink { PlateauView() } label: { IconLabel("Plateau check", "pause.circle") }
+                    NavigationLink { HeartRecoveryView() } label: { IconLabel("Heart and recovery", "heart.text.square") }
                 }
             }
             .navigationTitle("Progress")
@@ -389,7 +389,7 @@ struct HealthHistoryView: View {
             .pickerStyle(.segmented)
             if let error { Text(error).foregroundStyle(.orange) }
             chart("Steps", \.steps, .brand)
-            chart("Sleep", \.sleepHours, .indigo, hoursMinutes: true)
+            chart("Sleep", \.sleepHours, Color.steps, hoursMinutes: true)
             chart("Resting heart rate", \.restingHR, .red)
             chart("HRV (ms)", \.hrv, .purple)
             chart("Active energy (kcal)", \.activeEnergy, .orange)

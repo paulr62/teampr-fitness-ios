@@ -98,7 +98,7 @@ struct RecipeEditorView: View {
                     }
                     .onDelete { items.remove(atOffsets: $0) }
                     .onMove { items.move(fromOffsets: $0, toOffset: $1) }
-                    Button { adding = true } label: { Label("Add ingredients", systemImage: "plus.circle.fill") }
+                    Button { adding = true } label: { IconLabel("Add ingredients", "plus.circle.fill") }
                 } header: {
                     Text("Ingredients (whole recipe)")
                 } footer: {
@@ -237,9 +237,9 @@ struct RecipeDetailView: View {
                 try await API.run("saveFoodItems", [[["name": name, "cals": (recipe.cals * portions).rounded(),
                                                        "pro": round1(recipe.pro * portions), "fib": round1(recipe.fib * portions)]],
                                                      Parse.isoString(day), meal])
-                message = "✅ Added to \(meal.lowercased())."
+                message = "Added to \(meal.lowercased())."
             } catch {
-                message = "❌ \(error.localizedDescription)"
+                message = "\(error.localizedDescription)"
             }
             busy = false
         }
@@ -254,6 +254,7 @@ struct FoodTab: View {
     @State private var loading = false
     @State private var error: String?
     @State private var adding = false
+    @State private var addMode: AddFoodView.Mode = .describe
     @State private var creating = false
     @State private var search = ""
     @State private var toast: String?
@@ -267,21 +268,38 @@ struct FoodTab: View {
         NavigationStack {
             List {
                 Section {
-                    Button { adding = true } label: {
-                        Label("Log food", systemImage: "plus.circle.fill").font(.headline)
+                    VStack(spacing: 12) {
+                        Button { addMode = .describe; adding = true } label: {
+                            Label("Log food", systemImage: "plus")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 54)
+                                .foregroundStyle(Color.brandBackground)
+                                .background(Color.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        HStack(spacing: 10) {
+                            shortcut("Search", "magnifyingglass", .search)
+                            shortcut("Barcode", "barcode.viewfinder", .barcode)
+                            shortcut("Photo", "camera", .photo)
+                            shortcut("Drinks", "cup.and.saucer", .drinks)
+                        }
                     }
-                    NavigationLink { SuggestView() } label: { Label("What can I eat?", systemImage: "fork.knife") }
-                    NavigationLink { SuggestView(menuMode: true) } label: { Label("Order from a menu (photo)", systemImage: "menucard") }
-                    NavigationLink { DiarySearchView() } label: { Label("Search my diary", systemImage: "magnifyingglass") }
-                    NavigationLink { FreezerView() } label: { Label("Freezer", systemImage: "snowflake") }
-                    NavigationLink { MealPlanView() } label: { Label("Meal plan & shopping list", systemImage: "cart") }
-                    NavigationLink { FoodListsView() } label: { Label("Favourites & remembered foods", systemImage: "star") }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+                Section {
+                    NavigationLink { SuggestView() } label: { IconLabel("What can I eat?", "fork.knife") }
+                    NavigationLink { SuggestView(menuMode: true) } label: { IconLabel("Order from a menu (photo)", "menucard") }
+                    NavigationLink { DiarySearchView() } label: { IconLabel("Search my diary", "magnifyingglass") }
+                    NavigationLink { FreezerView() } label: { IconLabel("Freezer", "snowflake") }
+                    NavigationLink { MealPlanView() } label: { IconLabel("Meal plan & shopping list", "cart") }
+                    NavigationLink { FoodListsView() } label: { IconLabel("Favourites & remembered foods", "star") }
                 } footer: {
                     if let toast { Text(toast).foregroundStyle(Color.brand) }
                 }
 
                 Section {
-                    Button { creating = true } label: { Label("New recipe", systemImage: "square.and.pencil") }
+                    Button { creating = true } label: { IconLabel("New recipe", "square.and.pencil") }
                     NavigationLink { RecipeLibraryView { Task { await load() } } } label: {
                         Label("Recipe library: fakeaways, treats, family meals", systemImage: "books.vertical")
                     }
@@ -325,14 +343,26 @@ struct FoodTab: View {
             .refreshable { await load() }
             .task { if recipes.isEmpty { await load() } }
             .sheet(isPresented: $adding) {
-                AddFoodView(iso: Parse.isoString(Date()), meal: FoodRules.mealFromTime(DateFormatter.hm.string(from: Date()))) {
-                    toast = "✅ Added to today's diary."
+                AddFoodView(iso: Parse.isoString(Date()), meal: FoodRules.mealFromTime(DateFormatter.hm.string(from: Date())), mode: addMode) {
+                    toast = "Added to today's diary."
                 }
             }
             .sheet(isPresented: $creating) {
                 RecipeEditorView { Task { await load() } }
             }
         }
+    }
+
+    private func shortcut(_ title: String, _ symbol: String, _ mode: AddFoodView.Mode) -> some View {
+        Button { addMode = mode; adding = true } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(Color.brand)
+                Text(title).font(.caption.weight(.medium)).foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(Color.brandCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func load() async {

@@ -12,9 +12,10 @@ struct AddFoodView: View {
     /// Set when choosing ingredients for a recipe: items are handed back instead of logged.
     var onPick: (([FoodItem]) -> Void)?
 
-    init(iso: String, meal: String, onSaved: @escaping () -> Void) {
+    init(iso: String, meal: String, mode: Mode = .describe, onSaved: @escaping () -> Void) {
         _day = State(initialValue: Parse.isoDate(iso) ?? Date())
         _meal = State(initialValue: meal)
+        _mode = State(initialValue: mode)
         self.onSaved = onSaved
     }
 

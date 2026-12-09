@@ -234,9 +234,9 @@ struct WorkoutDetailView: View {
             defer { busy = false }
             do {
                 try await API.run("ingestHealth", [["workouts": [w]]])
-                status = "✅ Logged. Well done!"
+                status = "Logged. Well done!"
                 onLogged()
-            } catch { status = "❌ \(error.localizedDescription)" }
+            } catch { status = "\(error.localizedDescription)" }
         }
     }
 }

@@ -132,7 +132,7 @@ struct WeightImportView: View {
         Task {
             do {
                 try await API.run("ingestHealth", [["weights": weights]])
-                done = "✅ Added \(weights.count) weigh-in\(weights.count == 1 ? "" : "s"). Your trend and progress now include them."
+                done = "Added \(weights.count) weigh-in\(weights.count == 1 ? "" : "s"). Your trend and progress now include them."
                 for w in chosen { existing[w.iso] = w.lbs }
                 rows = []
                 notes = []
