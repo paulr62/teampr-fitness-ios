@@ -2174,9 +2174,10 @@ function analyzeFoodImage(dataUrlOrBase64, mimeType, note) {
   if (data.length > 7000000) throw new Error('Image is too large. Try again with a smaller photo.');
   note = String(note || '').trim().substring(0, 300);
   var memory = readFoodMemory_();
-  var prompt = (note
-    ? 'Note from me about this photo: ' + note
-    : 'Identify the food or drink in this photo, or read the nutrition label if one is shown.') +
+  var prompt = 'Identify the food or drink in this photo, or read the nutrition label if one is shown.' +
+    (note ? '\nMy note about this photo (I know what it is, so this is correct: where it names the food, ' +
+            'type, brand, fat percentage, amount or what was eaten, use it instead of what you would guess ' +
+            'from the picture): ' + note : '') +
     memoryPrompt_(relevantMemory_(memory, note));
   var result = normaliseGeminiItems_(geminiGenerate_([
     { inlineData: { mimeType: mimeType || 'image/jpeg', data: data } },

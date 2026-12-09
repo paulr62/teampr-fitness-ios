@@ -44,6 +44,8 @@ struct AddFoodView: View {
     // photo
     @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
+    /// Basket items that came from the current photo, so "Try again" can replace them.
+    @State private var photoItemIDs: [UUID] = []
     @State private var photoNote = ""
     @State private var photo: UIImage?
     // barcode
@@ -169,7 +171,6 @@ struct AddFoodView: View {
 
     private var photoSection: some View {
         Section {
-            TextField("Optional note, e.g. half the plate, no chips", text: $photoNote)
             Button { showCamera = true } label: { Label("Take a photo", systemImage: "camera") }
             PhotosPicker(selection: $photoItem, matching: .images) {
                 Label("Choose from photos", systemImage: "photo.on.rectangle")
@@ -177,8 +178,22 @@ struct AddFoodView: View {
             if let photo {
                 Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 180)
             }
+            TextField(photo == nil ? "Optional note, e.g. turkey mince 5% fat, half the plate"
+                                   : "Not right? Tell the AI, e.g. it's turkey mince, 5% fat",
+                      text: $photoNote, axis: .vertical)
+                .lineLimit(1...3)
+            if let photo {
+                Button {
+                    analysePhoto(photo, replacing: true)
+                } label: {
+                    Label(photoItemIDs.isEmpty ? "Read this photo" : "Try again with my note", systemImage: "arrow.clockwise")
+                }
+                .disabled(busy || (!photoItemIDs.isEmpty && photoNote.trimmingCharacters(in: .whitespaces).isEmpty))
+            }
         } footer: {
-            Text("A meal, or a nutrition label to read the values exactly.")
+            Text(photo == nil
+                 ? "A meal, or a nutrition label to read the values exactly. A note helps: what it is, the brand, the fat percentage, or how much you ate."
+                 : "Your note is treated as correct, so name the food, type or amount. Trying again replaces what this photo added to the list.")
         }
     }
 
@@ -283,13 +298,19 @@ struct AddFoodView: View {
         }
     }
 
-    private func analysePhoto(_ img: UIImage) {
+    private func analysePhoto(_ img: UIImage, replacing: Bool = false) {
         guard let jpeg = img.resizedJPEG(maxSide: 1280) else { return }
+        if replacing {
+            basket.removeAll { photoItemIDs.contains($0.id) }
+        }
+        photoItemIDs = []
         run {
             let r = try await API.call("analyzeFoodImage",
                                        ["data:image/jpeg;base64," + jpeg.base64EncodedString(), "image/jpeg", photoNote],
                                        as: FoodResult.self)
-            add(r.items)
+            let fresh = r.items.map { var c = $0; c.id = UUID(); return c }
+            basket.append(contentsOf: fresh)
+            photoItemIDs = fresh.map(\.id)
             notes = r.notes
             if r.items.isEmpty { error = r.notes ?? "Couldn't find any food in that photo." }
         }
