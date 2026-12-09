@@ -28,7 +28,7 @@ struct IngestError: Error, CustomLocalizedStringResourceConvertible {
 struct SendHealthDataIntent: AppIntent {
     static var title: LocalizedStringResource = "Send health data to PR Weight and Fitness"
     static var description = IntentDescription(
-        "Saves Apple Health values in PR Weight and Fitness. Fill in whichever boxes you have; empty ones are skipped.")
+        "Saves Health values in PR Weight and Fitness. Fill in whichever boxes you have; empty ones are skipped.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Steps") var steps: String?
@@ -112,7 +112,7 @@ enum WeighInValue: String, AppEnum {
 struct GetLatestWeighInIntent: AppIntent {
     static var title: LocalizedStringResource = "Get latest weigh-in from PR Weight and Fitness"
     static var description = IntentDescription(
-        "Gives your latest weight or body fat from PR Weight and Fitness, for copying into Apple Health. Gives 0 when there isn't one (for today, if Only today's is on).")
+        "Gives your latest weight or body fat from PR Weight and Fitness, for copying into the Health app. Gives 0 when there isn't one (for today, if Only today's is on).")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Value", default: .weightKg) var value: WeighInValue
