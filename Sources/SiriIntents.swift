@@ -91,7 +91,9 @@ struct LogWeightIntent: AppIntent {
 struct RecipeEntity: AppEntity {
     let id: String
     let name: String
-    let cals: Double, pro: Double, fib: Double
+    let cals: Double
+    let pro: Double
+    let fib: Double
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Recipe"
     var displayRepresentation: DisplayRepresentation {
