@@ -198,19 +198,17 @@ struct TodayView: View {
     // MARK: Plan and goals
 
     @ViewBuilder private func planNote(_ d: UserData) -> some View {
-        if let p = d.plan, let label = p.label {
+        // Kept discreet: the plan's name never appears on Today (it's in Settings).
+        if let p = d.plan {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Plan: \(label)" + ((p.deficit ?? 0) > 0 ? " · \(Int(p.deficit!)) kcal deficit" : ""))
                 if p.key == "maintain", let b = p.band {
                     Text(String(format: "Your band: %.0f–%.0f lb. ", b.low, b.high) + bandText(b.status))
                 }
                 if p.key == "glp1" {
                     let floor = d.exercise?.floor ?? 0
                     if model.isToday && floor > 0 && d.consumedCalories < floor && Calendar.current.component(.hour, from: Date()) >= 18 {
-                        Text("You've had \(Int(d.consumedCalories)) kcal so far. On GLP-1 medicine, try to reach at least \(Int(floor)) kcal, with protein first.")
+                        Text("You've had \(Int(d.consumedCalories)) kcal so far. Try to reach at least \(Int(floor)) kcal today, with protein first.")
                             .foregroundStyle(.orange)
-                    } else {
-                        Text("Protein first at every meal, and drink plenty of water.")
                     }
                 }
             }

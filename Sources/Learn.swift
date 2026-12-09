@@ -10,9 +10,12 @@ enum Learn {
         let body: String
     }
 
+    /// The tip of the day. Leaves out tips that mention medicine, so nothing
+    /// on the main screens gives away a GLP-1 plan.
     static func tip(for iso: String) -> String {
+        let pool = tips.filter { !$0.contains("GLP-1") }
         let n = iso.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }
-        return tips[abs(n) % tips.count]
+        return pool[abs(n) % pool.count]
     }
 
     static let topics = ["Getting started", "Eating well", "Your weight", "Moving more", "GLP-1 medicine", "Keeping it off"]
