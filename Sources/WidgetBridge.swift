@@ -16,6 +16,7 @@ enum WidgetBridge {
             weight: d.weight?.latest, trend: d.trend?.value, updated: Date())
         SharedStore.save(s)
         WidgetCenter.shared.reloadAllTimelines()
+        WatchBridge.shared.send(s)
     }
 
     /// Saves widget water to the app's data. Returns true if anything was saved.

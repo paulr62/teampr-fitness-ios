@@ -8,6 +8,7 @@ struct TeamPRFitnessApp: App {
         Brand.applyAppearance()
         // Started here too, so Health can wake the app in the background.
         HealthSync.shared.startBackgroundObservers()
+        WatchBridge.shared.start()
     }
 
     var body: some Scene {
