@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchConnectivity
+import WidgetKit
 
 private enum W {
     static let lime = Color(red: 148 / 255, green: 233 / 255, blue: 44 / 255)
@@ -88,6 +89,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private func store(_ s: WidgetSnapshot) {
         self.s = s
         if let data = try? JSONEncoder().encode(s) { UserDefaults.standard.set(data, forKey: savedKey) }
+        SharedStore.save(s)                         // for the watch face complications
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: WCSessionDelegate

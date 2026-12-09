@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.9.2"
+    MARKETING_VERSION: "2.0.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -43,6 +43,9 @@ targets:
         NSCameraUsageDescription: PR Weight and Fitness uses the camera to photograph food, read nutrition labels and scan barcodes.
         ITSAppUsesNonExemptEncryption: false
         LSSupportsOpeningDocumentsInPlace: false
+        INAlternativeAppNames:
+          - INAlternativeAppName: PR Fitness
+          - INAlternativeAppName: P R Fitness
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: uk.teampr.fitness.recipe
             UTTypeDescription: PR Weight and Fitness recipe
@@ -104,10 +107,17 @@ targets:
   PRWatch:
     type: application
     platform: watchOS
+    dependencies:
+      - target: PRComplications
+    entitlements:
+      path: Watch/PRWatch.entitlements
+      properties:
+        com.apple.security.application-groups: [group.uk.teampr.fitness]
     sources:
       - path: Watch
         excludes:
           - Info.plist
+          - "*.entitlements"
       - path: Sources/Shared
     info:
       path: Watch/Info.plist
@@ -122,4 +132,30 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.teampr.fitness.watchkitapp
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SKIP_INSTALL: YES
+
+  PRComplications:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: WatchWidgets
+        excludes:
+          - "*.entitlements"
+          - Info.plist
+      - path: Sources/Shared
+    info:
+      path: WatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: PR Fitness
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: WatchWidgets/PRComplications.entitlements
+      properties:
+        com.apple.security.application-groups: [group.uk.teampr.fitness]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.teampr.fitness.watchkitapp.complications
         SKIP_INSTALL: YES

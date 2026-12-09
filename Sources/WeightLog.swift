@@ -25,9 +25,9 @@ struct WeightLogView: View {
                                     .foregroundStyle(.primary)
                                 Spacer()
                                 if let t = p.trend {
-                                    Text(String(format: "trend %.1f", t)).font(.caption).foregroundStyle(.secondary)
+                                    Text("trend \(Units.w(t))").font(.caption).foregroundStyle(.secondary)
                                 }
-                                Text(String(format: "%.1f lb", p.weight ?? 0)).monospacedDigit().foregroundStyle(.primary)
+                                Text(Units.w(p.weight)).monospacedDigit().foregroundStyle(.primary)
                             }
                         }
                         .swipeActions {
@@ -53,7 +53,7 @@ struct WeightLogView: View {
         }
         .confirmationDialog("Delete this weigh-in?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                             titleVisibility: .visible, presenting: confirmDelete) { p in
-            Button("Delete \(String(format: "%.1f lb", p.weight ?? 0))", role: .destructive) { delete(p) }
+            Button("Delete \(Units.w(p.weight))", role: .destructive) { delete(p) }
         } message: { p in
             Text(p.date.formatted(date: .complete, time: .omitted))
         }
@@ -105,7 +105,7 @@ struct WeightEditSheet: View {
     var onSaved: () async -> Void
     @State private var date = Date()
     @State private var text = ""
-    @State private var unit = "lb"
+    @State private var unit = Units.weight
     @State private var busy = false
     @State private var error: String?
 
@@ -114,9 +114,10 @@ struct WeightEditSheet: View {
             Form {
                 DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
                 HStack {
-                    TextField("Weight", text: $text).keyboardType(.decimalPad)
-                    Picker("", selection: $unit) { Text("lb").tag("lb"); Text("kg").tag("kg") }
-                        .pickerStyle(.segmented).frame(width: 110)
+                    TextField(unit == .st ? "st lb, e.g. 15 6.5" : "Weight", text: $text)
+                        .keyboardType(unit == .st ? .numbersAndPunctuation : .decimalPad)
+                    Picker("", selection: $unit) { ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) } }
+                        .pickerStyle(.segmented).frame(width: 140)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }
@@ -128,16 +129,21 @@ struct WeightEditSheet: View {
             }
             .onAppear {
                 date = edit.date
-                if edit.lbs > 0 { text = String(format: "%.1f", edit.lbs) }
+                if edit.lbs > 0 { text = Self.typed(edit.lbs, unit) }
             }
         }
         .presentationDetents([.medium])
     }
 
-    private var lbs: Double? {
-        guard let n = Parse.number(text), n > 0 else { return nil }
-        let v = unit == "kg" ? n * 2.20462 : n
-        return v >= 50 && v <= 1000 ? (v * 10).rounded() / 10 : nil
+    private var lbs: Double? { Units.parse(text, unit) }
+
+    /// A weight as you'd type it in this unit.
+    static func typed(_ lbs: Double, _ unit: WeightUnit) -> String {
+        switch unit {
+        case .lb: return String(format: "%.1f", lbs)
+        case .kg: return String(format: "%.1f", lbs / 2.20462)
+        case .st: let s = Int(lbs / 14); return String(format: "%d %.1f", s, lbs - Double(s) * 14)
+        }
     }
 
     private func save() {

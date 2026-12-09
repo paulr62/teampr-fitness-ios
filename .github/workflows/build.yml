@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # A fresh TestFlight build on the 1st of each month, so installed copies never reach the 90-day expiry.
+    - cron: '17 4 1 * *'
 
 jobs:
   testflight:
@@ -66,7 +69,10 @@ jobs:
           test -d "$APP/PlugIns/PRWidgets.appex" || { echo "::error::Widget extension missing from the app"; exit 1; }
           ls -d "$APP"/Watch/*.app >/dev/null 2>&1 || { echo "::error::Watch app missing from the app"; exit 1; }
           for X in "$APP"/PlugIns/*.appex; do codesign --force --sign - --entitlements Widgets/PRWidgets.entitlements "$X"; done
-          for X in "$APP"/Watch/*.app; do codesign --force --sign - "$X"; done
+          for X in "$APP"/Watch/*.app; do
+            for C in "$X"/PlugIns/*.appex; do [ -d "$C" ] && codesign --force --sign - --entitlements WatchWidgets/PRComplications.entitlements "$C"; done
+            codesign --force --sign - --entitlements Watch/PRWatch.entitlements "$X"
+          done
           codesign --force --sign - --entitlements Sources/TeamPRFitness.entitlements "$APP"
           codesign -d --entitlements - "$APP"
 
@@ -104,7 +110,7 @@ jobs:
             codesign -d --entitlements :- "$B" 2>/dev/null | grep -q group.uk.teampr.fitness \
               || { echo "::error::$(basename "$B") signature is missing the App Group"; ok=no; }
           done
-          for B in "$APP"/Watch/*.app; do
+          for B in "$APP"/Watch/*.app "$APP"/Watch/*.app/PlugIns/*.appex; do
             [ -f "$B/embedded.mobileprovision" ] || { echo "::error::Watch app has no provisioning profile"; ok=no; continue; }
             security cms -D -i "$B/embedded.mobileprovision" > p.plist
             echo "$(basename "$B"): $(/usr/libexec/PlistBuddy -c 'Print :Name' p.plist)"

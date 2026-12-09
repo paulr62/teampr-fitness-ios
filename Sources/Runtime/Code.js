@@ -677,6 +677,7 @@ var API_FUNCTIONS = {
   askCoach: askCoach, suggestMeals: suggestMeals,
   getMealPlan: getMealPlan, createMealPlan: createMealPlan, saveShoppingTicks: saveShoppingTicks,
   importRecipe: importRecipe, readWeightImage: readWeightImage, addWater: addWater,
+  exportCsv: exportCsv, createProgressReport: createProgressReport,
   ingestHealth: function(p) { return ingestHealthPayload_(p || {}); }
 };
 
@@ -1009,6 +1010,9 @@ function getUserData(dateString) {
     }
   }
 
+  // --- Week budget (Monday to Sunday) ---
+  var weekBudget = targets ? weekBudget_(profile, targets, healthMap, calsByIso, iso) : null;
+
   // --- Health ---
   var health = healthMap[iso] || blankHealth_();
   // Body fat is only measured on weigh-in days, so show the most recent reading.
@@ -1034,6 +1038,7 @@ function getUserData(dateString) {
     targetFiber: targets ? targets.targetFiber : round1_(profile.storedFib),
     maintenance: targets ? targets.maintenance : null,
     plan: plan,
+    weekBudget: weekBudget,
     targetSteps: stepTarget_(profile),
     water: { ml: readWaterMap_()[iso] || 0, target: waterTarget_(profile, trendNow) },
     consumedCalories: Math.round(eatenCals),
@@ -3388,6 +3393,157 @@ function savePlan_(settings) {
   ensureProfileHeaders_();
   getSheet_(SHEETS.PROFILE).getRange('Q2:T2').setValues([[plan, pace,
     water === null ? '' : Math.round(water), steps === null ? '' : Math.round(steps)]]);
+}
+
+// Calories banked (or overspent) earlier in the week, spread over the days left.
+// Days with under 800 kcal logged count as on target, so a forgotten log doesn't "bank".
+function weekBudget_(profile, targets, healthMap, calsByIso, iso) {
+  var ws = weekStartIso_(iso);
+  var floorK = targets.maintenance.floor || 0;
+  var banked = 0, bankedDays = 0, todayTarget = 0, days = [];
+  for (var k = 0; k < 7; k++) {
+    var d = shiftIso_(ws, k);
+    var bonus = d <= iso ? exerciseCalories_(profile, healthMap, d).bonus : 0;
+    var t = Math.max(floorK, targets.targetCalories + bonus);
+    var ate = calsByIso[d] || 0;
+    var logged = ate >= MIN_LOGGED_KCAL;
+    if (d < iso && logged) { banked += t - ate; bankedDays++; }
+    if (d === iso) todayTarget = t;
+    days.push({ iso: d, target: Math.round(t), eaten: Math.round(ate), logged: logged });
+  }
+  var remaining = 7 - Math.round(daysBetween_(isoToDate_(ws), isoToDate_(iso)));
+  var perDay = remaining > 0 ? banked / remaining : 0;
+  return {
+    start: ws,
+    banked: Math.round(banked),
+    loggedDays: bankedDays,
+    remainingDays: remaining,
+    perDay: Math.round(perDay),
+    todayTarget: Math.round(todayTarget),
+    todayWithBank: Math.round(Math.max(floorK, todayTarget + perDay)),
+    days: days
+  };
+}
+
+// =====================================================================
+// REPORTS FOR YOUR GP OR PRESCRIBER
+// =====================================================================
+
+// Per-day totals: calories, protein, fibre (diary) plus health and water.
+function dailyTotals_(logData) {
+  var totals = {};
+  for (var i = 1; i < logData.length; i++) {
+    if (String(logData[i][2] || '') === STEPS_ROW_NAME) continue;
+    var iso = toIso_(logData[i][0]);
+    if (!iso) continue;
+    var o = totals[iso] || (totals[iso] = { c: 0, p: 0, f: 0 });
+    o.c += Math.max(0, toNumber_(logData[i][3]));
+    o.p += Math.max(0, toNumber_(logData[i][4]));
+    o.f += Math.max(0, toNumber_(logData[i][5]));
+  }
+  return totals;
+}
+
+// A CSV of every day: weight, trend, food, steps, activity, sleep and water.
+function exportCsv(days) {
+  days = Math.min(3650, Math.max(7, Number(days) || 365));
+  var today = todayIso_(), fromIso = shiftIso_(today, -(days - 1));
+  var series = readWeightSeries_(), daily = computeTrend_(series), idx = trendIndex_(daily);
+  var weights = {};
+  series.forEach(function(w) { weights[w.iso] = w.weight; });
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var totals = dailyTotals_(logData);
+  var health = mergeLegacySteps_(readHealthMap_(), logData);
+  var water = readWaterMap_();
+  var lines = ['Date,Weight (lb),Weight (kg),Trend (lb),Calories,Protein (g),Fibre (g),Steps,Active energy (kcal),Sleep (h),Water (ml)'];
+  function v(x, dp) { return x === null || x === undefined || x === '' ? '' : (dp === undefined ? x : Number(x).toFixed(dp)); }
+  for (var d = fromIso; d <= today; d = shiftIso_(d, 1)) {
+    var t = totals[d], h = health[d] || {}, w = weights[d];
+    var tr = trendAt_(daily, idx, d);
+    if (!t && !w && !h.steps && !water[d]) continue;
+    lines.push([d, v(w, 1), w ? (w / 2.20462).toFixed(1) : '', v(tr, 1),
+                t ? Math.round(t.c) : '', t ? Math.round(t.p) : '', t ? Math.round(t.f) : '',
+                v(h.steps), v(h.activeEnergy), v(h.sleepHours, 2), v(water[d])].join(','));
+  }
+  return lines.join('\n');
+}
+
+// A PDF summary: weight trend, weekly averages of food, steps and sleep, and
+// (only if asked) medication doses. Written to be read by a GP or prescriber.
+function createProgressReport(weeks, includeMedication) {
+  weeks = Math.min(260, Math.max(4, Number(weeks) || 12));
+  var today = todayIso_(), fromIso = shiftIso_(today, -weeks * 7);
+  var profile = readProfile_();
+  var series = readWeightSeries_(), daily = computeTrend_(series), idx = trendIndex_(daily);
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var totals = dailyTotals_(logData);
+  var health = mergeLegacySteps_(readHealthMap_(), logData);
+  var heightM = (profile.feet * 12 + profile.inches) * 0.0254;
+  function bmi(lbs) { return heightM > 0 && lbs ? round1_(lbs / 2.20462 / (heightM * heightM)) : ''; }
+  function st(lbs) { if (!lbs) return ''; var s = Math.floor(lbs / 14); return s + ' st ' + round1_(lbs - s * 14) + ' lb'; }
+  function wt(lbs) { return lbs ? round1_(lbs / 2.20462) + ' kg (' + st(lbs) + ')' : '–'; }
+  function fmt(iso) { return Utilities.formatDate(isoToDate_(iso), tz_(), 'd MMM yyyy'); }
+  function esc(x) { return String(x === null || x === undefined ? '' : x).replace(/[&<>"]/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function avg(a) { return a.length ? a.reduce(function(x, y) { return x + y; }, 0) / a.length : null; }
+
+  var wNow = daily.length ? daily[daily.length - 1].trend : null;
+  var wFrom = trendAt_(daily, idx, fromIso);
+  var rows = [];
+  for (var ws = weekStartIso_(fromIso); ws <= today; ws = shiftIso_(ws, 7)) {
+    var we = shiftIso_(ws, 6), cals = [], pro = [], fib = [], steps = [], sleep = [];
+    for (var d = ws; d <= we && d <= today; d = shiftIso_(d, 1)) {
+      var t = totals[d];
+      if (t && t.c >= MIN_LOGGED_KCAL) { cals.push(t.c); pro.push(t.p); fib.push(t.f); }
+      var h = health[d] || {};
+      if (h.steps) steps.push(h.steps);
+      if (h.sleepHours) sleep.push(h.sleepHours);
+    }
+    rows.push({ ws: ws, w: averageBetween_(series, ws, we), cals: avg(cals), pro: avg(pro), fib: avg(fib),
+                steps: avg(steps), sleep: avg(sleep), logged: cals.length });
+  }
+
+  var h = '<html><head><style>body{font-family:Helvetica,Arial,sans-serif;font-size:11px;color:#111;margin:24px}' +
+    'h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:18px 0 6px}table{border-collapse:collapse;width:100%}' +
+    'th,td{border:1px solid #ccc;padding:4px 6px;text-align:right}th:first-child,td:first-child{text-align:left}' +
+    'th{background:#f2f2f2}.muted{color:#666}</style></head><body>';
+  h += '<h1>Weight and lifestyle summary</h1>';
+  h += '<div class="muted">' + esc(fmt(fromIso)) + ' to ' + esc(fmt(today)) + ' · from the PR Weight and Fitness app (self-recorded)</div>';
+  h += '<h2>Weight</h2><table><tr><th></th><th>Weight</th><th>BMI</th></tr>';
+  h += '<tr><td>Start of period (trend)</td><td>' + wt(wFrom) + '</td><td>' + bmi(wFrom) + '</td></tr>';
+  h += '<tr><td>Now (trend)</td><td>' + wt(wNow) + '</td><td>' + bmi(wNow) + '</td></tr>';
+  if (wFrom && wNow) {
+    var ch = wNow - wFrom;
+    h += '<tr><td>Change</td><td>' + (ch > 0 ? '+' : '') + round1_(ch / 2.20462) + ' kg (' + (ch > 0 ? '+' : '') + round1_(ch) + ' lb, ' +
+         (ch > 0 ? '+' : '') + round1_(ch / wFrom * 100) + '%)</td><td></td></tr>';
+  }
+  h += '</table><div class="muted">Trend weight smooths day-to-day water changes.</div>';
+  h += '<h2>Weekly averages</h2><table><tr><th>Week starting</th><th>Avg weight</th><th>Calories</th><th>Protein g</th>' +
+       '<th>Fibre g</th><th>Steps</th><th>Sleep h</th><th>Days logged</th></tr>';
+  rows.forEach(function(r) {
+    h += '<tr><td>' + esc(fmt(r.ws)) + '</td><td>' + (r.w ? round1_(r.w / 2.20462) + ' kg' : '–') + '</td>' +
+      '<td>' + (r.cals ? Math.round(r.cals) : '–') + '</td><td>' + (r.pro ? Math.round(r.pro) : '–') + '</td>' +
+      '<td>' + (r.fib ? Math.round(r.fib) : '–') + '</td><td>' + (r.steps ? Math.round(r.steps).toLocaleString() : '–') + '</td>' +
+      '<td>' + (r.sleep ? r.sleep.toFixed(1) : '–') + '</td><td>' + r.logged + '</td></tr>';
+  });
+  h += '</table><div class="muted">Food averages only include days with at least ' + MIN_LOGGED_KCAL + ' kcal logged.</div>';
+
+  if (includeMedication) {
+    var mj = getMounjaro();
+    var doses = mj.doses.filter(function(x) { return x.iso >= fromIso; });
+    if (doses.length) {
+      h += '<h2>Medication doses recorded</h2><table><tr><th>Date</th><th>Dose (mg)</th><th>Site</th></tr>';
+      doses.forEach(function(x) { h += '<tr><td>' + esc(fmt(x.iso)) + '</td><td>' + esc(x.dose) + '</td><td>' + esc(x.site) + '</td></tr>'; });
+      h += '</table>';
+    }
+  }
+  h += '<p class="muted">Recorded by the patient in a personal app. Weights from home scales; food logged by the patient. Not a clinical record.</p></body></html>';
+
+  var name = 'Progress report ' + today + '.pdf';
+  var blob = HtmlService.createHtmlOutput(h).getAs('application/pdf').setName(name);
+  var folders = DriveApp.getFoldersByName('Team PR Fitness Reports');
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('Team PR Fitness Reports');
+  var file = folder.createFile(blob);
+  return { url: file.getUrl(), name: name };
 }
 
 // =====================================================================

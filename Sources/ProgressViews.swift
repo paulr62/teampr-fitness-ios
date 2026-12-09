@@ -230,8 +230,8 @@ struct ProgressTab: View {
                     Section {
                         compositionChart(c)
                         if let f = c.fatChange, let l = c.leanChange {
-                            LabeledContent("Fat", value: String(format: "%@%.1f lb", f > 0 ? "+" : "", f))
-                            LabeledContent("Lean", value: String(format: "%@%.1f lb", l > 0 ? "+" : "", l))
+                            LabeledContent("Fat", value: Units.change(f))
+                            LabeledContent("Lean", value: Units.change(l))
                         }
                         if let share = c.fatShareOfLoss {
                             Text("About \(Int(share))% of what you've lost is fat.").font(.callout)
@@ -247,6 +247,7 @@ struct ProgressTab: View {
                     NavigationLink { WorkoutsView() } label: { Label("Workouts", systemImage: "figure.run") }
                     NavigationLink { HealthHistoryView() } label: { Label("Health history", systemImage: "heart.text.square") }
                     NavigationLink { PatternsView() } label: { Label("Patterns", systemImage: "lightbulb") }
+                    NavigationLink { ReportsView() } label: { Label("Report for your GP, and export", systemImage: "doc.text") }
                 }
             }
             .navigationTitle("Progress")
@@ -271,16 +272,17 @@ struct ProgressTab: View {
     @ViewBuilder private func summary(_ p: ProgressData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(String(format: "%.1f", p.lost ?? 0)).font(.system(size: 44, weight: .bold, design: .rounded))
-                Text("lb lost").foregroundStyle(.secondary)
+                Text(Units.amount(p.lost ?? 0)).font(.system(size: 40, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                Text("lost").foregroundStyle(.secondary)
             }
-            Text("From \(String(format: "%.1f", p.start ?? 0)) lb to \(String(format: "%.1f", p.current ?? 0)) lb (\(p.currentStone ?? ""))")
+            Text("From \(Units.w(p.start)) to \(Units.w(p.current))")
                 .font(.callout)
             if let pct = p.pctToGoal, let g = p.goal {
-                ProgressView(value: pct / 100) { Text("\(Int(pct))% of the way to \(Int(g)) lb") }.tint(.brand)
+                ProgressView(value: pct / 100) { Text("\(Int(pct))% of the way to \(Units.w(g))") }.tint(.brand)
             }
             if let n = p.next {
-                Text("Next: \(n.label) – \(String(format: "%.1f", n.toGo ?? 0)) lb to go").font(.callout)
+                Text("Next: \(n.label) – \(Units.amount(n.toGo ?? 0)) to go").font(.callout)
             }
         }
     }
@@ -289,27 +291,28 @@ struct ProgressTab: View {
         Chart {
             ForEach(h.points) { p in
                 if let w = p.weight {
-                    PointMark(x: .value("Date", p.date), y: .value("Weight", w))
+                    PointMark(x: .value("Date", p.date), y: .value("Weight", Units.chart(w)))
                         .symbolSize(12).foregroundStyle(.gray.opacity(0.6))
                 }
                 if let t = p.trend {
-                    LineMark(x: .value("Date", p.date), y: .value("Trend", t))
+                    LineMark(x: .value("Date", p.date), y: .value("Trend", Units.chart(t)))
                         .foregroundStyle(.blue).interpolationMethod(.monotone)
                 }
             }
             if let g = h.goalWeight {
-                RuleMark(y: .value("Goal", g)).foregroundStyle(.brand).lineStyle(StrokeStyle(dash: [4]))
+                RuleMark(y: .value("Goal", Units.chart(g))).foregroundStyle(.brand).lineStyle(StrokeStyle(dash: [4]))
             }
         }
         .chartYScale(domain: .automatic(includesZero: false))
+        .chartYAxisLabel(Units.chartUnit)
         .frame(height: 220)
     }
 
     private func compositionChart(_ c: ProgressData.Composition) -> some View {
         Chart {
             ForEach(c.points) { p in
-                LineMark(x: .value("Date", p.date), y: .value("lb", p.fat)).foregroundStyle(by: .value("Type", "Fat"))
-                LineMark(x: .value("Date", p.date), y: .value("lb", p.lean)).foregroundStyle(by: .value("Type", "Lean"))
+                LineMark(x: .value("Date", p.date), y: .value(Units.chartUnit, Units.chart(p.fat))).foregroundStyle(by: .value("Type", "Fat"))
+                LineMark(x: .value("Date", p.date), y: .value(Units.chartUnit, Units.chart(p.lean))).foregroundStyle(by: .value("Type", "Lean"))
             }
         }
         .chartYScale(domain: .automatic(includesZero: false))
@@ -319,7 +322,7 @@ struct ProgressTab: View {
     private func milestoneDetail(_ m: ProgressData.Milestone) -> String {
         if m.beforeRecords ?? false { return "Before your records start" }
         if m.reached ?? false, let d = m.date { return "Reached \(d)\((m.approx ?? false) ? " (approx.)" : "")" }
-        if let t = m.toGo { return String(format: "%.1f lb to go", t) }
+        if let t = m.toGo { return "\(Units.amount(t)) to go" }
         return ""
     }
 }

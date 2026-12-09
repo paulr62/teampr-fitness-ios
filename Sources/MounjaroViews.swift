@@ -246,7 +246,7 @@ struct MounjaroTab: View {
     @ViewBuilder private func weightSection(_ d: MounjaroData) -> some View {
         if let s = d.sinceStart {
             Section("Weight since starting") {
-                LabeledContent("Since \(s.from)", value: String(format: "%@%.1f lb over %.1f weeks", s.change > 0 ? "+" : "", s.change, s.weeks))
+                LabeledContent("Since \(s.from)", value: "\(Units.change(s.change)) over \(String(format: "%.1f", s.weeks)) weeks")
                 ForEach(d.periods) { p in
                     LabeledContent("\(fmtMg(p.dose)) mg from \(p.from)",
                                    value: p.change.map { String(format: "%@%.1f lb (%.2f/wk)", $0 > 0 ? "+" : "", $0, p.perWeek ?? 0) } ?? "no weight data")

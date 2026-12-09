@@ -90,6 +90,23 @@ struct TeamPRShortcuts: AppShortcutsProvider {
                     phrases: ["Send health data to \(.applicationName)"],
                     shortTitle: "Send health data",
                     systemImageName: "heart.text.square")
+        AppShortcut(intent: LogWaterIntent(),
+                    phrases: ["Add water in \(.applicationName)", "Log water in \(.applicationName)", "I drank water in \(.applicationName)"],
+                    shortTitle: "Add water",
+                    systemImageName: "drop")
+        AppShortcut(intent: CaloriesLeftIntent(),
+                    phrases: ["How many calories have I got left in \(.applicationName)", "Calories left in \(.applicationName)",
+                              "How am I doing in \(.applicationName)"],
+                    shortTitle: "Calories left",
+                    systemImageName: "flame")
+        AppShortcut(intent: LogRecipeIntent(),
+                    phrases: ["Log a recipe in \(.applicationName)", "Log my usual in \(.applicationName)"],
+                    shortTitle: "Log a recipe",
+                    systemImageName: "fork.knife")
+        AppShortcut(intent: LogWeightIntent(),
+                    phrases: ["Log my weight in \(.applicationName)", "Save my weight in \(.applicationName)"],
+                    shortTitle: "Log weight",
+                    systemImageName: "scalemass")
         AppShortcut(intent: GetLatestWeighInIntent(),
                     phrases: ["Get my latest weigh-in from \(.applicationName)"],
                     shortTitle: "Get latest weigh-in",

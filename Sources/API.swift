@@ -163,6 +163,19 @@ struct UserData: Decodable {
     let targetSteps: Double?
     let water: Water?
     let workouts: [WorkoutLite]?
+    let weekBudget: WeekBudget?
+
+    struct WeekBudget: Decodable {
+        let start: String
+        let banked: Double
+        let loggedDays: Int
+        let remainingDays: Int
+        let perDay: Double
+        let todayTarget: Double
+        let todayWithBank: Double
+        let days: [Day]
+        struct Day: Decodable, Identifiable { let iso: String; let target: Double; let eaten: Double; let logged: Bool; var id: String { iso } }
+    }
 
     struct WorkoutLite: Decodable { let type: String?; let mins: Double? }
 

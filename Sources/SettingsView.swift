@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var steps = ""
     @State private var water = ""
     @State private var defaultWater = 2500.0
+    @AppStorage(Units.key) private var weightUnit = "lb"
     @State private var busy = false
     @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
     @AppStorage("onboardingDone") private var onboarded = true
@@ -89,6 +90,11 @@ struct SettingsView: View {
                 }
                 if let m = server?.geminiModel { LabeledContent("Model", value: m) }
             }
+            Section {
+                Picker("Show weights in", selection: $weightUnit) {
+                    ForEach(WeightUnit.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+            } header: { Text("Units") }
             HealthSyncSettings()
             Section {
                 Toggle("Mounjaro", isOn: $showMounjaro)

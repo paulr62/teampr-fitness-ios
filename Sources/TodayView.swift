@@ -97,6 +97,7 @@ struct TodayView: View {
                         planNote(d)
                     }
                     Section("Today's goals") { goalsCard(d) }
+                    if let w = d.weekBudget { Section { weekCard(w) } header: { Text("This week") } }
                     Section("Weight") { weightCard(d) }
                     Section("Activity & recovery") { healthCard(d) }
                     ForEach(FoodRules.meals, id: \.self) { meal in
@@ -176,11 +177,11 @@ struct TodayView: View {
                 EditEntryView(iso: model.iso, entry: entry) { Task { await model.load() } }
             }
             .alert("Log weight", isPresented: $logWeight) {
-                TextField("lb", text: $weightText).keyboardType(.decimalPad)
+                TextField(Units.entryHint, text: $weightText).keyboardType(Units.weight == .st ? .numbersAndPunctuation : .decimalPad)
                 Button("Save") { saveWeight() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Weight in lb for \(model.iso).")
+                Text("Weight (\(Units.entryHint)) for \(model.iso).")
             }
             .overlay(alignment: .bottom) {
                 if let toast {
@@ -201,26 +202,26 @@ struct TodayView: View {
 
     @ViewBuilder private func weightCard(_ d: UserData) -> some View {
         if let t = d.trend?.value {
-            LabeledContent("Trend weight", value: String(format: "%.1f lb", t))
+            LabeledContent("Trend weight", value: Units.w(t))
         }
         if let w = d.weight?.onDate {
-            LabeledContent("Weighed this day", value: String(format: "%.1f lb (%.1f kg)", w, d.weight?.kg ?? w / 2.20462))
+            LabeledContent("Weighed this day", value: Units.w(w))
         } else if let l = d.weight?.latest, let ld = d.weight?.latestDate {
-            LabeledContent("Last weigh-in", value: String(format: "%.1f lb on %@", l, ld))
+            LabeledContent("Last weigh-in", value: "\(Units.w(l)) on \(ld)")
         }
         if let c = d.trend?.change7 {
-            LabeledContent("Last 7 days", value: signed(c, "lb"))
+            LabeledContent("Last 7 days", value: Units.change(c))
         }
         if let r = d.trend?.ratePerWeek {
-            LabeledContent("Average per week", value: signed(r, "lb"))
+            LabeledContent("Average per week", value: Units.change(r))
         }
         if let b = d.weight?.bmi {
             LabeledContent("BMI", value: String(format: "%.1f", b))
         }
         if let g = d.goal {
-            LabeledContent("Goal \(Int(g.weight)) lb",
+            LabeledContent("Goal \(Units.w(g.weight))",
                            value: g.reached ? "Reached 🎉" :
-                            String(format: "%.1f lb to go", g.toGo) + (g.projectedDate.map { " · \(shortDate($0))" } ?? ""))
+                            "\(Units.amount(g.toGo)) to go" + (g.projectedDate.map { " · \(shortDate($0))" } ?? ""))
         }
         if let bf = d.bodyFatLatest {
             LabeledContent("Body fat", value: String(format: "%.1f%% (%@)", bf.value, shortDate(bf.iso)))
@@ -229,7 +230,7 @@ struct TodayView: View {
     }
 
     private func saveWeight() {
-        guard let lbs = Parse.number(weightText), lbs > 50 else { return }
+        guard let lbs = Units.parse(weightText) else { return }
         Task {
             do {
                 try await API.run("saveWeight", [lbs, model.iso])
@@ -246,7 +247,7 @@ struct TodayView: View {
         if let p = d.plan {
             VStack(alignment: .leading, spacing: 4) {
                 if p.key == "maintain", let b = p.band {
-                    Text(String(format: "Your band: %.0f–%.0f lb. ", b.low, b.high) + bandText(b.status))
+                    Text("Your band: \(Units.w(b.low))–\(Units.w(b.high)). " + bandText(b.status))
                 }
                 if p.key == "glp1" {
                     let floor = d.exercise?.floor ?? 0
@@ -299,6 +300,41 @@ struct TodayView: View {
             Button("+250") { addWater(250) }.buttonStyle(.bordered).controlSize(.small)
             Button("+500") { addWater(500) }.buttonStyle(.bordered).controlSize(.small)
         }
+    }
+
+    @ViewBuilder private func weekCard(_ w: UserData.WeekBudget) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            ForEach(w.days) { day in
+                let isSel = day.iso == model.iso
+                let future = day.iso > model.iso
+                let ratio = day.target > 0 ? min(1.4, day.eaten / day.target) : 0
+                VStack(spacing: 3) {
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.15)).frame(height: 44)
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(future ? .clear : (day.eaten > day.target + 50 ? Color.orange : Color.brand.opacity(day.logged ? 1 : 0.35)))
+                            .frame(height: max(2, 44 * ratio / 1.4))
+                    }
+                    Text(String((Parse.isoDate(day.iso) ?? Date()).formatted(.dateTime.weekday(.narrow))))
+                        .font(.caption2.weight(isSel ? .heavy : .regular))
+                        .foregroundStyle(isSel ? Color.brand : .secondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        let banked = Int(w.banked), per = Int(w.perDay), days = w.remainingDays
+        Group {
+            if w.loggedDays == 0 {
+                Text("A new week. Log each day and any calories you save will carry forward to the days left.")
+            } else if banked > 50 {
+                Text("You've saved \(banked.formatted()) kcal so far this week. Spread over the \(days) day\(days == 1 ? "" : "s") left, that's +\(per) a day, so this day could be **\(Int(w.todayWithBank).formatted()) kcal**.")
+            } else if banked < -50 {
+                Text("You're \((-banked).formatted()) kcal over so far this week. Taking \(-per) a day off the \(days) day\(days == 1 ? "" : "s") left, aim for **\(Int(w.todayWithBank).formatted()) kcal** this day.")
+            } else {
+                Text("Right on track for the week.")
+            }
+        }
+        .font(.callout)
     }
 
     private func addWater(_ ml: Int) {

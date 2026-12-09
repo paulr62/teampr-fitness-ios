@@ -261,8 +261,8 @@ struct WeighInView: View {
                     Section("Body composition") {
                         HStack {
                             stat(String(format: "%.1f%%", r.percent), "Body fat", .brand)
-                            stat(String(format: "%.1f lb", r.fatLbs), "Fat", .orange)
-                            stat(String(format: "%.1f lb", r.leanLbs), "Lean", .cyan)
+                            stat(Units.w(r.fatLbs), "Fat", .orange)
+                            stat(Units.w(r.leanLbs), "Lean", .cyan)
                         }
                         .padding(.vertical, 4)
                     }
@@ -277,7 +277,7 @@ struct WeighInView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing) {
-                                Text(String(format: "%.1f lb", w.lbs)).bold()
+                                Text(Units.w(w.lbs)).bold()
                                 HStack(spacing: 6) {
                                     if let bf = w.bodyFat { Text(String(format: "%.1f%% fat", bf)).foregroundStyle(Color.brand) }
                                     if let z = w.impedance { Text(String(format: "%.0f Ω", z)).foregroundStyle(.secondary) }
