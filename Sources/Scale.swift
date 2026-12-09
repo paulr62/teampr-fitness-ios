@@ -286,6 +286,9 @@ struct WeighInView: View {
                 }
 
                 Section {
+                    NavigationLink { WeightImportView() } label: {
+                        Label("Import weight history from screenshots", systemImage: "photo.badge.plus")
+                    }
                     NavigationLink { CalibrationView() } label: {
                         Label("Body fat calibration", systemImage: "slider.horizontal.3")
                     }

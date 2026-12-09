@@ -630,7 +630,7 @@ var API_FUNCTIONS = {
   askMounjaro: askMounjaro, createMounjaroReport: createMounjaroReport,
   askCoach: askCoach, suggestMeals: suggestMeals,
   getMealPlan: getMealPlan, createMealPlan: createMealPlan, saveShoppingTicks: saveShoppingTicks,
-  importRecipe: importRecipe,
+  importRecipe: importRecipe, readWeightImage: readWeightImage,
   ingestHealth: function(p) { return ingestHealthPayload_(p || {}); }
 };
 
@@ -2104,6 +2104,72 @@ function analyzeFoodImage(dataUrlOrBase64, mimeType, note) {
     { text: prompt }
   ]));
   return applyMemory_(result, memory, note);
+}
+
+// =====================================================================
+// WEIGHT HISTORY FROM A SCREENSHOT (another app's weight list or chart)
+// =====================================================================
+
+var WEIGHT_IMAGE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    readings: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          date: { type: 'STRING' },
+          weight: { type: 'NUMBER' },
+          unit: { type: 'STRING', enum: ['kg', 'lb'] }
+        },
+        required: ['date', 'weight', 'unit'],
+        propertyOrdering: ['date', 'weight', 'unit']
+      }
+    },
+    notes: { type: 'STRING' }
+  },
+  required: ['readings'],
+  propertyOrdering: ['readings', 'notes']
+};
+
+// Reads dated weigh-ins from a screenshot of another app (a list, a table or a
+// chart with labelled points). Nothing is saved here: the app shows them to
+// check first, then sends them through ingestHealth's "weights" list.
+function readWeightImage(dataUrlOrBase64, mimeType) {
+  var data = String(dataUrlOrBase64 || '').replace(/^data:[^;]+;base64,/, '');
+  if (!data) throw new Error('No image received.');
+  if (data.length > 7000000) throw new Error('Image is too large. Try again with a smaller screenshot.');
+  var today = todayIso_();
+  var system = [
+    'You read weigh-ins from a screenshot of a weight-tracking app, a smart-scale app, Apple Health or a spreadsheet.',
+    'Return every weigh-in that has both a readable date and a weight, one entry each, as JSON matching the schema.',
+    'date: YYYY-MM-DD. Today is ' + today + '. Dates in this screenshot are UK style (day before month) unless the app clearly uses US style.',
+    'When a year is not shown, use the most recent year that keeps the date on or before today. Words like Today and Yesterday are relative to ' + today + '.',
+    'weight: the number shown; unit: kg or lb. Convert stone and pounds (e.g. 15 st 4 lb) to lb (15*14+4 = 214) with unit lb.',
+    'Skip averages, goals, BMI, body fat and anything that is not a single weigh-in. Never guess a value you cannot read; for a chart, only use points whose value is labelled.',
+    'notes: one short sentence on anything left out or unclear.'
+  ].join('\n');
+  var result = geminiGenerate_([
+    { inlineData: { mimeType: mimeType || 'image/jpeg', data: data } },
+    { text: 'Read the weigh-ins in this screenshot.' }
+  ], { system: system, schema: WEIGHT_IMAGE_SCHEMA, temperature: 0.1 });
+  var list = (result && Array.isArray(result.readings)) ? result.readings : [];
+  var seen = {};
+  var readings = [];
+  list.forEach(function(r) {
+    var iso = toIso_(r && r.date);
+    var w = cleanNumber_(r && r.weight);
+    var unit = String((r && r.unit) || 'kg').toLowerCase() === 'lb' ? 'lb' : 'kg';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso > today || w === null) return;
+    var lbs = unit === 'kg' ? w * 2.20462 : w;
+    if (lbs < 50 || lbs > 1000) return;
+    var key = iso + '|' + round1_(lbs);
+    if (seen[key]) return;
+    seen[key] = true;
+    readings.push({ date: iso, weight: round1_(w), unit: unit, lbs: round1_(lbs) });
+  });
+  readings.sort(function(a, b) { return a.date < b.date ? -1 : 1; });
+  return { readings: readings, notes: (result && result.notes) || '' };
 }
 
 function getFoodMemory() {
