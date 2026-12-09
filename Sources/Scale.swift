@@ -302,6 +302,7 @@ struct WeighInView: View {
             }
             .onAppear {
                 BodyFat.seedIfNeeded(ctx)
+                BodyFat.recalculateOnce(ctx, key: "height191")
                 BodyFat.pairFromHealth(ctx)
                 scale.onReading = { f in last = ScaleStore.save(f, ctx) }
             }

@@ -8,6 +8,7 @@ struct CalibrationView: View {
     @Query(sort: \WeighIn.iso, order: .reverse) private var weights: [WeighIn]
     @State private var sendToSheet = BodyFat.sendToSheet
     @State private var adding = false
+    @State private var height = ""
 
     var body: some View {
         let f = BodyFat.fit(ctx)
@@ -16,7 +17,13 @@ struct CalibrationView: View {
             Section {
                 LabeledContent("Pairs used", value: "\(f.pairs)")
                 if let e = f.error { LabeledContent("Typical difference from INSMART", value: String(format: "%.1f points", e)) }
-                LabeledContent("Height used", value: String(format: "%.0f cm", h))
+                HStack {
+                    Text("Height (cm)")
+                    TextField(String(format: "%.0f", h), text: $height)
+                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        .onSubmit(saveHeight)
+                    if !height.isEmpty { Button("Save", action: saveHeight).buttonStyle(.borderless) }
+                }
                 Text(String(format: "Lean kg = %.3f × height² ÷ Ω + %.3f × kg %@ %.2f", f.a, f.b, f.c < 0 ? "−" : "+", abs(f.c)))
                     .font(.footnote.monospaced()).foregroundStyle(.secondary)
             } header: {
@@ -63,6 +70,13 @@ struct CalibrationView: View {
         .sheet(isPresented: $adding) {
             AddPairView(weighIns: weights.filter { $0.impedance != nil })
         }
+    }
+
+    private func saveHeight() {
+        guard let cm = Parse.number(height), cm >= 100, cm <= 250 else { return }
+        BodyFat.setHeight(cm)
+        height = ""
+        recalculate()
     }
 
     private func recalculate() {

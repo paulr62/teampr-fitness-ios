@@ -43,13 +43,17 @@ enum BodyFat {
         var error: Double?
     }
 
-    /// Height in cm from the profile, or 190 cm (your INSMART BMI of 27.2 at 216.4 lb works out at about 6 ft 3).
+    /// Height in cm: set on the calibration screen, otherwise from the profile, otherwise 191 cm.
     static func heightCm(_ ctx: ModelContext) -> Double {
+        let set = UserDefaults.standard.double(forKey: "heightCm")
+        if set >= 100 && set <= 250 { return set }
         if let p = try? ctx.fetch(FetchDescriptor<Profile>()).first, p.feet > 0 {
             return (p.feet * 12 + p.inches) * 2.54
         }
-        return 190
+        return 191
     }
+
+    static func setHeight(_ cm: Double) { UserDefaults.standard.set(cm, forKey: "heightCm") }
 
     static func fit(_ ctx: ModelContext) -> Fit {
         let h = heightCm(ctx)
@@ -124,6 +128,19 @@ enum BodyFat {
             added = true
         }
         if added { try? ctx.save() }
+    }
+
+    /// Recalculates stored weigh-ins once, after the formula's inputs change in an update.
+    static func recalculateOnce(_ ctx: ModelContext, key: String) {
+        let k = "bodyFatRecalc." + key
+        guard !UserDefaults.standard.bool(forKey: k) else { return }
+        let h = heightCm(ctx), f = fit(ctx)
+        for w in (try? ctx.fetch(FetchDescriptor<WeighIn>())) ?? [] {
+            guard let z = w.impedance else { continue }
+            w.bodyFat = estimate(lbs: w.lbs, impedance: z, heightCm: h, fit: f)?.percent
+        }
+        try? ctx.save()
+        UserDefaults.standard.set(true, forKey: k)
     }
 
     static var sendToSheet: Bool {
