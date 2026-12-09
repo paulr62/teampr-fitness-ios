@@ -107,19 +107,22 @@ jobs:
           </dict></plist>
           PLIST
 
-      - name: Archive (signed)
+      - name: Archive
         if: steps.check.outputs.ok == 'yes'
         run: |
-          set -o pipefail
+          # Build unsigned, then sign ad hoc with the entitlements (HealthKit). The upload
+          # step re-signs it with Apple's cloud-managed distribution certificate, so no
+          # certificate or private key has to live on the build machine.
           xcodebuild archive \
             -project TeamPRFitness.xcodeproj -scheme TeamPRFitness -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_$ASC_KEY_ID.p8 \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} > archive.log 2>&1 \
-            || { grep -E "error:|warning: .*(sign|profile|certificate)" archive.log | sort -u; exit 1; }
+            || { grep -E "error:" archive.log | sort -u; exit 1; }
+          APP=build/App.xcarchive/Products/Applications/TeamPRFitness.app
+          test -f "$APP/TeamPRFitness"
+          codesign --force --sign - --entitlements Sources/TeamPRFitness.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
 
       - name: Upload to TestFlight
         if: steps.check.outputs.ok == 'yes'
