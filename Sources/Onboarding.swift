@@ -184,10 +184,12 @@ struct OnboardingView: View {
                         Text("Your data stays on this iPhone. Best for most people.").font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Button { API.mode = .sheet; step = 9 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label("Use my Google Sheet", systemImage: "tablecells").font(.headline)
-                        Text("For people who already run the Apps Script version.").font(.callout).foregroundStyle(.secondary)
+                if AppPrefs.sheetModeAvailable {
+                    Button { API.mode = .sheet; step = 9 } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Use my Google Sheet", systemImage: "tablecells").font(.headline)
+                            Text("For people who already run the Apps Script version.").font(.callout).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

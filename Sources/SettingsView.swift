@@ -97,7 +97,9 @@ struct SettingsView: View {
             }
             Section {
                 LabeledContent("Your data is kept", value: API.mode == .phone ? "On this iPhone" : "In your Google Sheet")
-                Button("Change where data is kept…") { confirmSwitch = true }
+                if AppPrefs.sheetModeAvailable || API.mode == .sheet {
+                    Button("Change where data is kept…") { confirmSwitch = true }
+                }
             } footer: {
                 Text(API.mode == .phone ? "Back up regularly from More > Data on this phone, so you can restore if you lose or replace your iPhone." : "")
             }

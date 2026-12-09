@@ -2,6 +2,10 @@ import Foundation
 
 /// Small app-wide preferences.
 enum AppPrefs {
+    /// The Google Sheet (Apps Script) option is hidden; everyone keeps data on the phone.
+    /// The code is still there, so turning this back on restores the option.
+    static let sheetModeAvailable = false
+
     static let showMounjaroKey = "showMounjaro"
     static let nameKey = "userName"
 

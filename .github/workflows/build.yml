@@ -6,65 +6,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Use the newest Xcode on the runner
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-
-      - name: Show versions
-        run: xcodebuild -version && sw_vers
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build (unsigned)
-        run: |
-          if ! xcodebuild \
-            -project TeamPRFitness.xcodeproj \
-            -scheme TeamPRFitness \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            build > build.log 2>&1; then
-            grep -E "error:" build.log | sort -u
-            echo "::error::Compile failed"
-            exit 1
-          fi
-          # The app is only valid if its executable is there.
-          test -f build/Build/Products/Release-iphoneos/TeamPRFitness.app/TeamPRFitness
-
-      - name: Package IPA (ad-hoc signed so the HealthKit entitlement travels with it)
-        run: |
-          APP=build/Build/Products/Release-iphoneos/TeamPRFitness.app
-          for X in "$APP"/PlugIns/*.appex; do [ -d "$X" ] && codesign --force --sign - --entitlements Widgets/PRWidgets.entitlements "$X"; done
-          for X in "$APP"/Watch/*.app; do [ -d "$X" ] && codesign --force --sign - "$X"; done
-          codesign --force --sign - --entitlements Sources/TeamPRFitness.entitlements "$APP"
-          codesign -d --entitlements - "$APP"
-          mkdir -p Payload
-          cp -R "$APP" Payload/
-          zip -qry TeamPRFitness.ipa Payload
-          unzip -l TeamPRFitness.ipa | grep -q "TeamPRFitness.app/TeamPRFitness$" || { echo "::error::IPA has no executable"; exit 1; }
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TeamPRFitness-ipa
-          path: TeamPRFitness.ipa
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: build-log
-          path: build.log
-
   testflight:
     # Signed build, uploaded to TestFlight. Needs the four App Store Connect secrets.
     runs-on: macos-15-intel
