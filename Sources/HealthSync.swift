@@ -79,6 +79,10 @@ final class HealthSync: ObservableObject {
             }
         }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastSyncKey)
+        // Keep the widgets current even when the app was only woken in the background.
+        await WidgetBridge.flushPendingWater()
+        let todayIso = Parse.isoString(Date())
+        if let d = try? await API.call("getUserData", [todayIso], as: UserData.self) { WidgetBridge.publish(d, iso: todayIso) }
         status = "Synced \(sent) day\(sent == 1 ? "" : "s") from Apple Health."
         NotificationCenter.default.post(name: Self.syncedNotification, object: nil)
     }

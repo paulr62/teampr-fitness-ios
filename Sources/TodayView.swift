@@ -22,9 +22,11 @@ final class TodayModel: ObservableObject {
         if data == nil { data = API.cached("userData-\(day)", as: UserData.self) }
         loading = true
         defer { loading = false }
+        await WidgetBridge.flushPendingWater()
         do {
             let fresh = try await API.callCaching("userData-\(day)", "getUserData", [day], as: UserData.self)
             if iso == day { data = fresh }
+            if day == Parse.isoString(Date()) { WidgetBridge.publish(fresh, iso: day) }
             error = nil
         } catch {
             self.error = error.localizedDescription

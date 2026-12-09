@@ -46,6 +46,7 @@ jobs:
       - name: Package IPA (ad-hoc signed so the HealthKit entitlement travels with it)
         run: |
           APP=build/Build/Products/Release-iphoneos/TeamPRFitness.app
+          for X in "$APP"/PlugIns/*.appex; do [ -d "$X" ] && codesign --force --sign - --entitlements Widgets/PRWidgets.entitlements "$X"; done
           codesign --force --sign - --entitlements Sources/TeamPRFitness.entitlements "$APP"
           codesign -d --entitlements - "$APP"
           mkdir -p Payload
@@ -121,6 +122,8 @@ jobs:
             || { grep -E "error:" archive.log | sort -u; exit 1; }
           APP=build/App.xcarchive/Products/Applications/TeamPRFitness.app
           test -f "$APP/TeamPRFitness"
+          test -d "$APP/PlugIns/PRWidgets.appex" || { echo "::error::Widget extension missing from the app"; exit 1; }
+          for X in "$APP"/PlugIns/*.appex; do codesign --force --sign - --entitlements Widgets/PRWidgets.entitlements "$X"; done
           codesign --force --sign - --entitlements Sources/TeamPRFitness.entitlements "$APP"
           codesign -d --entitlements - "$APP"
 
@@ -149,6 +152,14 @@ jobs:
           for k in com.apple.developer.healthkit com.apple.developer.healthkit.background-delivery; do
             grep -q "$k " profile-entitlements.txt || grep -q "$k =" profile-entitlements.txt || { echo "::error::Provisioning profile is missing $k"; ok=no; }
             grep -q "<key>$k</key>" app-entitlements.plist || { echo "::error::Signed app is missing $k"; ok=no; }
+          done
+          for B in "$APP" "$APP"/PlugIns/*.appex; do
+            security cms -D -i "$B/embedded.mobileprovision" > p.plist
+            echo "$(basename "$B"): $(/usr/libexec/PlistBuddy -c 'Print :Name' p.plist)"
+            /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' p.plist | grep -q group.uk.teampr.fitness \
+              || { echo "::error::$(basename "$B") profile is missing the App Group"; ok=no; }
+            codesign -d --entitlements :- "$B" 2>/dev/null | grep -q group.uk.teampr.fitness \
+              || { echo "::error::$(basename "$B") signature is missing the App Group"; ok=no; }
           done
           [ "$ok" = yes ]
 
