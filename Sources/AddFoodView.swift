@@ -9,11 +9,21 @@ struct AddFoodView: View {
     @State private var day: Date
     @State var meal: String
     var onSaved: () -> Void
+    /// Set when choosing ingredients for a recipe: items are handed back instead of logged.
+    var onPick: (([FoodItem]) -> Void)?
 
     init(iso: String, meal: String, onSaved: @escaping () -> Void) {
         _day = State(initialValue: Parse.isoDate(iso) ?? Date())
         _meal = State(initialValue: meal)
         self.onSaved = onSaved
+    }
+
+    /// Choose ingredients (by describing, photo, barcode, recent, favourites or numbers) for a recipe.
+    init(pickIngredients onPick: @escaping ([FoodItem]) -> Void) {
+        _day = State(initialValue: Date())
+        _meal = State(initialValue: "Dinner")
+        self.onSaved = {}
+        self.onPick = onPick
     }
 
     private var iso: String { Parse.isoString(day) }
@@ -51,6 +61,7 @@ struct AddFoodView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if onPick == nil {
                 Section {
                     DatePicker("Day", selection: $day, in: ...Date(), displayedComponents: .date)
                     if !isToday {
@@ -61,6 +72,14 @@ struct AddFoodView: View {
                     Picker("Meal", selection: $meal) { ForEach(FoodRules.meals, id: \.self) { Text($0) } }
                     Picker("Add by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
                         .pickerStyle(.menu)
+                }
+                } else {
+                    Section {
+                        Picker("Add by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
+                            .pickerStyle(.menu)
+                    } footer: {
+                        Text("Enter amounts for the whole recipe, for example \"500g chicken breast, 2 onions, 400g chopped tomatoes\".")
+                    }
                 }
 
                 switch mode {
@@ -78,12 +97,14 @@ struct AddFoodView: View {
 
                 if !basket.isEmpty { basketSection }
             }
-            .navigationTitle("Add food")
+            .navigationTitle(onPick == nil ? "Add food" : "Add ingredients")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save \(basket.count)") { save() }.disabled(basket.isEmpty || busy)
+                    Button(onPick == nil ? "Save \(basket.count)" : "Add \(basket.count)") {
+                        if let onPick { onPick(basket); dismiss() } else { save() }
+                    }.disabled(basket.isEmpty || busy)
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {

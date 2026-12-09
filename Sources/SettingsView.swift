@@ -71,9 +71,9 @@ struct SettingsView: View {
                 if let m = server?.geminiModel { LabeledContent("Model", value: m) }
             }
             Section {
-                Toggle("Mounjaro tab", isOn: $showMounjaro)
+                Toggle("Mounjaro", isOn: $showMounjaro)
             } header: { Text("Features") } footer: {
-                Text("Doses, side effects, pen costs and a report for your doctor. Turning it off only hides the tab; nothing is deleted.")
+                Text("Shows Mounjaro under More: doses, side effects, pen costs and a report for your doctor. Turning it off only hides it; nothing is deleted.")
             }
             Section {
                 LabeledContent("Your data is kept", value: API.mode == .phone ? "On this iPhone" : "In your Google Sheet")
@@ -138,6 +138,7 @@ struct SettingsView: View {
 /// Everything that isn't a main tab.
 struct MoreView: View {
     @State private var sheet: Sheet?
+    @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
     enum Sheet: String, Identifiable { case data, health, lab, coach; var id: String { rawValue } }
 
     var body: some View {
@@ -145,11 +146,11 @@ struct MoreView: View {
             List {
                 Section("Food") {
                     Button { sheet = .coach } label: { Label("Ask my coach", systemImage: "bubble.left.and.text.bubble.right") }
-                    NavigationLink { SuggestView() } label: { Label("What can I eat?", systemImage: "fork.knife") }
-                    NavigationLink { MealPlanView() } label: { Label("Meal plan & shopping list", systemImage: "cart") }
-                    NavigationLink { RecipeImportView() } label: { Label("Import a recipe", systemImage: "link") }
-                    NavigationLink { SavedMealsView() } label: { Label("Saved meals", systemImage: "takeoutbag.and.cup.and.straw") }
-                    NavigationLink { FoodListsView() } label: { Label("Favourites & remembered foods", systemImage: "star") }
+                }
+                if showMounjaro {
+                    Section("Health") {
+                        NavigationLink { MounjaroTab(embedded: true) } label: { Label("Mounjaro", systemImage: "syringe") }
+                    }
                 }
                 Section("App") {
                 NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }

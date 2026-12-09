@@ -199,7 +199,7 @@ struct OnboardingView: View {
             Section {
                 Toggle("Track Mounjaro injections", isOn: $draft.mounjaro)
             } footer: {
-                Text("Adds a tab for doses, side effects, pen costs and a report for your doctor. You can turn it on or off later in Settings.")
+                Text("Adds Mounjaro under More: doses, side effects, pen costs and a report for your doctor. You can turn it on or off later in Settings.")
             }
             Section {
                 if let error { Text(error).foregroundStyle(.orange) }

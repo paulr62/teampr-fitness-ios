@@ -17,8 +17,6 @@ struct TeamPRFitnessApp: App {
 
 struct RootView: View {
     @AppStorage("onboardingDone") private var onboarded = API.mode != nil
-    @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
-
     var body: some View {
         if !onboarded || API.mode == nil {
             OnboardingView { onboarded = API.mode != nil }
@@ -26,14 +24,12 @@ struct RootView: View {
             TabView {
                 TodayView()
                     .tabItem { Label("Today", systemImage: "sun.max") }
+                FoodTab()
+                    .tabItem { Label("Food", systemImage: "fork.knife") }
                 WeighInView()
                     .tabItem { Label("Weigh in", systemImage: "scalemass") }
                 ProgressTab()
                     .tabItem { Label("Progress", systemImage: "chart.line.downtrend.xyaxis") }
-                if showMounjaro {
-                    MounjaroTab()
-                        .tabItem { Label("Mounjaro", systemImage: "syringe") }
-                }
                 MoreView()
                     .tabItem { Label("More", systemImage: "ellipsis.circle") }
             }

@@ -111,6 +111,8 @@ enum MJ {
 // MARK: - Tab
 
 struct MounjaroTab: View {
+    /// True when opened from More (already inside a navigation stack).
+    var embedded = false
     @State private var data: MounjaroData?
     @State private var error: String?
     @State private var sheet: Sheet?
@@ -119,7 +121,10 @@ struct MounjaroTab: View {
     enum Sheet: String, Identifiable { case dose, effect, pen, ask; var id: String { rawValue } }
 
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
             List {
                 if let error { Section { Text(error).foregroundStyle(.orange) } }
                 if let d = data {
@@ -170,7 +175,6 @@ struct MounjaroTab: View {
                     }
                 }
             }
-        }
     }
 
     private func load() async {

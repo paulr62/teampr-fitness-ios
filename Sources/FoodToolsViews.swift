@@ -264,7 +264,9 @@ struct MealPlanView: View {
 // MARK: - Recipe import
 
 struct RecipeImportView: View {
+    var onSavedRecipe: () -> Void = {}
     @State private var url = ""
+    @State private var editing = false
     @State private var recipe: RecipeResult?
     @State private var eaten = 1.0
     @State private var meal = FoodRules.mealFromTime(DateFormatter.hm.string(from: Date()))
@@ -297,6 +299,7 @@ struct RecipeImportView: View {
                                                  "fib": round1(r.total.fib * f)]], meal: meal)
                         }
                     }
+                    Button("Check and save as a recipe") { editing = true }
                     Button("Save as a meal (per serving)") {
                         let s = max(1, r.servings)
                         let ingredients = r.ingredients.map { ["name": $0.name, "grams": $0.grams / s, "cals": $0.cals / s,
@@ -316,6 +319,19 @@ struct RecipeImportView: View {
             }
         }
         .navigationTitle("Import a recipe")
+        .sheet(isPresented: $editing) {
+            if let r = recipe {
+                RecipeEditorView(startName: r.name, startItems: r.ingredients.map { i in
+                    if i.grams > 0 {
+                        let f = 100 / i.grams
+                        return FoodItem(name: i.name, qty: i.grams.rounded(), unit: "g",
+                                        per: .init(cals: i.cals * f, pro: i.pro * f, fib: i.fib * f),
+                                        origQty: i.grams, confidence: "medium", source: "recipe", row: nil)
+                    }
+                    return FoodItem.quick(name: i.name, cals: i.cals, pro: i.pro, fib: i.fib)
+                }, startServings: r.servings) { message = "Saved to your recipes."; onSavedRecipe() }
+            }
+        }
     }
 
     private func load() {
