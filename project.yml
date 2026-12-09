@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.6.1"
+    MARKETING_VERSION: "1.6.2"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -39,6 +39,10 @@ targets:
         NSHealthUpdateUsageDescription: PR Weight and Fitness saves weigh-ins from your Bluetooth scale to Apple Health.
         NSCameraUsageDescription: PR Weight and Fitness uses the camera to photograph food, read nutrition labels and scan barcodes.
         ITSAppUsesNonExemptEncryption: false
+        BGTaskSchedulerPermittedIdentifiers:
+          - uk.teampr.fitness.backup
+        UIBackgroundModes:
+          - fetch
         NSBluetoothAlwaysUsageDescription: PR Weight and Fitness connects to your Bluetooth scale to read your weigh-ins.
     entitlements:
       path: Sources/TeamPRFitness.entitlements

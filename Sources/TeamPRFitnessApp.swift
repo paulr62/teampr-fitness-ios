@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 @main
 struct TeamPRFitnessApp: App {
@@ -12,6 +13,10 @@ struct TeamPRFitnessApp: App {
                 .tint(.brand)
         }
         .modelContainer(AppData.container)
+        .backgroundTask(.appRefresh(AutoBackup.taskID)) {
+            await AutoBackup.runIfDue()
+            AutoBackup.scheduleNightly()
+        }
     }
 }
 
@@ -40,7 +45,22 @@ struct RootView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await HealthSync.shared.syncIfDue() } }
+                if phase == .background { RootView.backupInBackground() }
             }
+        }
+    }
+
+    /// When you leave the app: today's automatic backup, if it hasn't run yet.
+    static func backupInBackground() {
+        guard AutoBackup.enabled else { return }
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = UIApplication.shared.beginBackgroundTask(withName: "backup") {
+            UIApplication.shared.endBackgroundTask(id)
+        }
+        Task {
+            await AutoBackup.runIfDue()
+            AutoBackup.scheduleNightly()
+            UIApplication.shared.endBackgroundTask(id)
         }
     }
 

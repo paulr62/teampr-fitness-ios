@@ -32,6 +32,8 @@ struct PhoneDataView: View {
                     Text("Saves everything (food diary, weigh-ins, health, favourites, Mounjaro) as one file. Choose iCloud Drive in the save screen so it's safe if you lose your phone. Do this every week or two.")
                 }
 
+                AutoBackupSection()
+
                 Section {
                     Button { importKind = .backup; importing = true } label: {
                         Label("Restore from a backup", systemImage: "arrow.counterclockwise")
