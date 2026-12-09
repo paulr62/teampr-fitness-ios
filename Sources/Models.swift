@@ -57,6 +57,8 @@ import SwiftData
     var impedance: Double?
     var impedanceEncoded: String?
     var measuredAt: Date?
+    /// Body fat % worked out by the app's calibrated formula.
+    var bodyFat: Double?
 
     init(iso: String, lbs: Double, source: String = "import") {
         self.iso = iso; self.lbs = lbs; self.source = source
@@ -205,6 +207,6 @@ enum AppSchema {
     static let models: [any PersistentModel.Type] = [
         Profile.self, FoodEntry.self, WeighIn.self, HealthDay.self, Favourite.self,
         FoodMemory.self, SavedMeal.self, Workout.self, Dose.self, SideEffect.self,
-        PenPurchase.self, MealPlanRecord.self
+        PenPurchase.self, MealPlanRecord.self, CalibrationPair.self
     ]
 }

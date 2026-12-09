@@ -189,12 +189,18 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
 
 @MainActor
 enum ScaleStore {
-    static func save(_ f: ScaleFrame, _ ctx: ModelContext) {
+    @discardableResult
+    static func save(_ f: ScaleFrame, _ ctx: ModelContext) -> BodyFatResult? {
         let iso = Parse.isoString(Date())
+        var result: BodyFatResult?
         do {
             try HealthIngest.upsertWeight(iso, lbs: f.lbs, ctx, source: "scale")
             if let w = try ctx.fetch(FetchDescriptor<WeighIn>(predicate: #Predicate { $0.iso == iso })).first {
-                if let z = f.impedanceOhms { w.impedance = z }
+                if let z = f.impedanceOhms {
+                    w.impedance = z
+                    result = BodyFat.estimate(lbs: f.lbs, impedance: z, ctx)
+                    w.bodyFat = result?.percent
+                }
                 w.impedanceEncoded = f.encoded
                 w.measuredAt = Date()
             }
@@ -202,11 +208,16 @@ enum ScaleStore {
             try ctx.save()
             if API.isConfigured {
                 let lbs = f.lbs
-                Task { try? await API.run("saveWeight", [lbs, iso]) }
+                let bf = BodyFat.sendToSheet ? result?.percent : nil
+                Task {
+                    try? await API.run("saveWeight", [lbs, iso])
+                    if let bf { try? await API.run("ingestHealth", [["date": iso, "bodyFat": bf]]) }
+                }
             }
         } catch {
             print("Couldn't save the weigh-in: \(error)")
         }
+        return result
     }
 }
 
@@ -216,12 +227,7 @@ struct WeighInView: View {
     @Environment(\.modelContext) private var ctx
     @StateObject private var scale = ScaleService()
     @Query(sort: \WeighIn.iso, order: .reverse) private var weights: [WeighIn]
-    @Query private var health: [HealthDay]
-
-    private var calibrationPairs: Int {
-        let bf = Dictionary(health.compactMap { h in h.bodyFat.map { (h.iso, $0) } }, uniquingKeysWith: { a, _ in a })
-        return weights.filter { $0.impedance != nil && bf[$0.iso] != nil }.count
-    }
+    @State private var last: BodyFatResult?
 
     var body: some View {
         NavigationStack {
@@ -246,11 +252,22 @@ struct WeighInView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical)
                 } footer: {
-                    Text("Keep this screen open, step on barefoot and stay on until it says Saved. The weight is saved to your Google Sheet as today's weigh-in; the impedance stays on the phone for the body fat calibration.")
+                    Text("Close INSMART first (it takes over the scale), keep this screen open, step on barefoot and stay on until it says Saved.")
+                }
+
+                if let r = last ?? todayResult {
+                    Section("Body composition") {
+                        HStack {
+                            stat(String(format: "%.1f%%", r.percent), "Body fat", .brand)
+                            stat(String(format: "%.1f lb", r.fatLbs), "Fat", .orange)
+                            stat(String(format: "%.1f lb", r.leanLbs), "Lean", .cyan)
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
 
                 Section("Recent weigh-ins") {
-                    ForEach(weights.prefix(7)) { w in
+                    ForEach(weights.prefix(10)) { w in
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(w.iso)
@@ -259,20 +276,19 @@ struct WeighInView: View {
                             Spacer()
                             VStack(alignment: .trailing) {
                                 Text(String(format: "%.1f lb", w.lbs)).bold()
-                                if let z = w.impedance {
-                                    Text(String(format: "%.0f Ω", z)).font(.caption).foregroundStyle(.secondary)
-                                }
+                                HStack(spacing: 6) {
+                                    if let bf = w.bodyFat { Text(String(format: "%.1f%% fat", bf)).foregroundStyle(Color.brand) }
+                                    if let z = w.impedance { Text(String(format: "%.0f Ω", z)).foregroundStyle(.secondary) }
+                                }.font(.caption)
                             }
                         }
                     }
                 }
 
                 Section {
-                    LabeledContent("Readings paired with INSMART", value: "\(calibrationPairs)")
-                } header: {
-                    Text("Body fat calibration")
-                } footer: {
-                    Text("Each day with a scale reading here and an INSMART body fat value from your health Shortcut counts as a pair. After 3–5 pairs, PR Weight and Fitness can work out body fat itself. Until then, keep weighing with INSMART as well.")
+                    NavigationLink { CalibrationView() } label: {
+                        Label("Body fat calibration", systemImage: "slider.horizontal.3")
+                    }
                 }
             }
             .navigationTitle("Weigh in")
@@ -285,9 +301,25 @@ struct WeighInView: View {
                 }
             }
             .onAppear {
-                scale.onReading = { f in ScaleStore.save(f, ctx) }
+                BodyFat.seedIfNeeded(ctx)
+                BodyFat.pairFromHealth(ctx)
+                scale.onReading = { f in last = ScaleStore.save(f, ctx) }
             }
         }
+    }
+
+    private var todayResult: BodyFatResult? {
+        guard let w = weights.first, w.iso == Parse.isoString(Date()), let bf = w.bodyFat else { return nil }
+        let fat = round1(w.lbs * bf / 100)
+        return BodyFatResult(percent: bf, fatLbs: fat, leanLbs: round1(w.lbs - fat))
+    }
+
+    private func stat(_ value: String, _ label: String, _ colour: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title3.weight(.bold)).foregroundStyle(colour)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func stone(_ lbs: Double) -> String {
