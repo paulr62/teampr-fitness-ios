@@ -206,6 +206,8 @@ enum ScaleStore {
             }
             try HealthIngest.syncProfileWeight(ctx)
             try ctx.save()
+            let lbsForHealth = f.lbs, bfForHealth = result?.percent
+            Task { @MainActor in HealthSync.shared.saveWeighIn(lbs: lbsForHealth, bodyFat: bfForHealth) }
             if API.isConfigured {
                 let lbs = f.lbs
                 let bf = BodyFat.sendToSheet ? result?.percent : nil

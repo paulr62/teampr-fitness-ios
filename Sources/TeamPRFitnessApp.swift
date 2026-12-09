@@ -17,6 +17,7 @@ struct TeamPRFitnessApp: App {
 
 struct RootView: View {
     @AppStorage("onboardingDone") private var onboarded = API.mode != nil
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         if !onboarded || API.mode == nil {
             OnboardingView { onboarded = API.mode != nil }
@@ -33,7 +34,13 @@ struct RootView: View {
                 MoreView()
                     .tabItem { Label("More", systemImage: "ellipsis.circle") }
             }
-            .task { await RootView.keepAgeCurrent() }
+            .task {
+                await RootView.keepAgeCurrent()
+                await HealthSync.shared.syncIfDue()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await HealthSync.shared.syncIfDue() } }
+            }
         }
     }
 

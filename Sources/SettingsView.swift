@@ -89,6 +89,7 @@ struct SettingsView: View {
                 }
                 if let m = server?.geminiModel { LabeledContent("Model", value: m) }
             }
+            HealthSyncSettings()
             Section {
                 Toggle("Mounjaro", isOn: $showMounjaro)
             } header: { Text("Features") } footer: {

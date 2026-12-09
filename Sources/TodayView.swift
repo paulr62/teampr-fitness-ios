@@ -112,7 +112,13 @@ struct TodayView: View {
             .brandedList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .refreshable { await model.load() }
+            .refreshable {
+                if HealthSync.enabled { await HealthSync.shared.sync(days: 2) }
+                await model.load()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: HealthSync.syncedNotification)) { _ in
+                Task { await model.load() }
+            }
             .task { if model.data == nil { await model.load() } }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await model.load() } }
