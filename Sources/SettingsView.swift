@@ -13,7 +13,7 @@ struct SettingsView: View {
     @State private var steps = ""
     @State private var water = ""
     @State private var defaultWater = 2500.0
-    @AppStorage(Units.key) private var weightUnit = "lb"
+    @AppStorage(Units.key) private var weightUnit = "all"
     @State private var busy = false
     @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
     @AppStorage("onboardingDone") private var onboarded = true

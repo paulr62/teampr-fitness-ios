@@ -277,9 +277,12 @@ struct ProgressTab: View {
     @ViewBuilder private func summary(_ p: ProgressData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Units.amount(p.lost ?? 0)).font(.system(size: 40, weight: .bold, design: .rounded))
+                Text(Units.primary(p.lost ?? 0)).font(.system(size: 40, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.6).lineLimit(1)
                 Text("lost").foregroundStyle(.secondary)
+            }
+            if let more = Units.secondary(p.lost ?? 0) {
+                Text(more).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandMuted)
             }
             Text("From \(Units.w(p.start)) to \(Units.w(p.current))")
                 .font(.callout)

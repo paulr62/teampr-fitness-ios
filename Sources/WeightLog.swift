@@ -131,7 +131,7 @@ struct WeightEditSheet: View {
     var onSaved: () async -> Void
     @State private var date = Date()
     @State private var text = ""
-    @State private var unit = Units.weight
+    @State private var unit = Units.weight == .all ? WeightUnit.lb : Units.weight
     @State private var busy = false
     @State private var error: String?
 
@@ -142,7 +142,7 @@ struct WeightEditSheet: View {
                 HStack {
                     TextField(unit == .st ? "st lb, e.g. 15 6.5" : "Weight", text: $text)
                         .keyboardType(unit == .st ? .numbersAndPunctuation : .decimalPad)
-                    Picker("", selection: $unit) { ForEach(WeightUnit.allCases) { Text($0.rawValue).tag($0) } }
+                    Picker("", selection: $unit) { ForEach(WeightUnit.entry) { Text($0.rawValue).tag($0) } }
                         .pickerStyle(.segmented).frame(width: 140)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
@@ -166,7 +166,7 @@ struct WeightEditSheet: View {
     /// A weight as you'd type it in this unit.
     static func typed(_ lbs: Double, _ unit: WeightUnit) -> String {
         switch unit {
-        case .lb: return String(format: "%.1f", lbs)
+        case .lb, .all: return String(format: "%.1f", lbs)
         case .kg: return String(format: "%.1f", lbs / 2.20462)
         case .st: let s = Int(lbs / 14); return String(format: "%d %.1f", s, lbs - Double(s) * 14)
         }

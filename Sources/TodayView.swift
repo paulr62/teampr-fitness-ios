@@ -235,17 +235,17 @@ struct TodayView: View {
 
     @ViewBuilder private func weightCard(_ d: UserData) -> some View {
         if let t = d.trend?.value {
-            LabeledContent("Trend weight", value: Units.w(t))
+            WeightRow(label: "Trend weight", lbs: t)
         }
         if let w = d.weight?.onDate {
-            LabeledContent("Weighed this day", value: Units.w(w))
+            WeightRow(label: "Weighed this day", lbs: w)
             if let t = d.trend?.value, w - t >= 1.5 {
                 Button { explainIso = model.iso } label: {
                     Label("Why is it up \(Units.amount(w - t)) on the trend?", systemImage: "questionmark.circle")
                 }
             }
         } else if let l = d.weight?.latest, let ld = d.weight?.latestDate {
-            LabeledContent("Last weigh-in", value: "\(Units.w(l)) on \(ld)")
+            WeightRow(label: "Last weigh-in, \(ld)", lbs: l)
         }
         if let c = d.trend?.change7 {
             LabeledContent("Last 7 days", value: Units.change(c))
@@ -970,5 +970,35 @@ struct ExplainWeightView: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// A weight with its label. With All three, the three units sit side by side under the label.
+struct WeightRow: View {
+    let label: String
+    let lbs: Double
+
+    var body: some View {
+        if Units.weight == .all {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).font(.subheadline).foregroundStyle(Color.brandMuted)
+                HStack(spacing: 0) {
+                    cell(Units.w(lbs, .lb))
+                    cell(Units.w(lbs, .st))
+                    cell(Units.w(lbs, .kg))
+                }
+            }
+            .padding(.vertical, 2)
+            .accessibilityElement(children: .combine)
+        } else {
+            LabeledContent(label, value: Units.w(lbs))
+        }
+    }
+
+    private func cell(_ text: String) -> some View {
+        Text(text)
+            .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

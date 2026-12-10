@@ -3,28 +3,32 @@ import Foundation
 /// How weights are shown. Everything is stored in pounds; this only changes the display
 /// and how typed weights are read.
 enum WeightUnit: String, CaseIterable, Identifiable {
-    case st, kg, lb
+    case all, st, kg, lb
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .all: return "All three (lb, st and lb, kg)"
         case .st: return "Stone and pounds"
         case .kg: return "Kilograms"
         case .lb: return "Pounds"
         }
     }
+    /// Units you can type a weight in.
+    static let entry: [WeightUnit] = [.lb, .st, .kg]
 }
 
 enum Units {
     static let key = "weightUnit"
 
     static var weight: WeightUnit {
-        WeightUnit(rawValue: UserDefaults.standard.string(forKey: key) ?? "lb") ?? .lb
+        WeightUnit(rawValue: UserDefaults.standard.string(forKey: key) ?? "all") ?? .all
     }
 
     /// e.g. "15 st 6.3 lb", "98.1 kg", "216.3 lb".
     static func w(_ lbs: Double?, _ unit: WeightUnit = weight) -> String {
         guard let lbs else { return "–" }
         switch unit {
+        case .all: return "\(w(lbs, .lb)) · \(w(lbs, .st)) · \(w(lbs, .kg))"
         case .lb: return String(format: "%.1f lb", lbs)
         case .kg: return String(format: "%.1f kg", lbs / 2.20462)
         case .st:
@@ -39,6 +43,9 @@ enum Units {
         let sign = lbs > 0 ? "+" : (lbs < 0 ? "−" : "")
         let a = abs(lbs)
         switch unit {
+        case .all:
+            return a < 14 ? "\(change(lbs, .lb)) · \(change(lbs, .kg))"
+                          : "\(change(lbs, .lb)) · \(change(lbs, .st)) · \(change(lbs, .kg))"
         case .lb: return sign + String(format: "%.1f lb", a)
         case .kg: return sign + String(format: "%.1f kg", a / 2.20462)
         case .st:
@@ -57,12 +64,19 @@ enum Units {
     /// The number to plot on a chart, and the axis unit.
     static func chart(_ lbs: Double, _ unit: WeightUnit = weight) -> Double {
         switch unit {
-        case .lb: return lbs
+        case .lb, .all: return lbs
         case .kg: return lbs / 2.20462
         case .st: return lbs / 14
         }
     }
-    static var chartUnit: String { weight.rawValue }
+    static var chartUnit: String { weight == .all ? "lb" : weight.rawValue }
+
+    /// The first unit, for a big headline figure; the others go underneath (see secondary).
+    static func primary(_ lbs: Double) -> String { amount(lbs, weight == .all ? .lb : weight) }
+    /// With All three: the stone and kg versions of a headline figure, else nil.
+    static func secondary(_ lbs: Double) -> String? {
+        weight == .all ? "\(amount(lbs, .st)) · \(amount(lbs, .kg))" : nil
+    }
 
     /// Reads a typed weight in the chosen unit. Stone accepts "15 6.5", "15st 6.5" or "15.5".
     static func parse(_ text: String, _ unit: WeightUnit = weight) -> Double? {
@@ -71,7 +85,7 @@ enum Units {
         guard let first = nums.first, first > 0 else { return nil }
         let lbs: Double
         switch unit {
-        case .lb: lbs = first
+        case .lb, .all: lbs = first
         case .kg: lbs = first * 2.20462
         case .st: lbs = nums.count >= 2 ? first * 14 + nums[1] : first * 14
         }
@@ -80,7 +94,7 @@ enum Units {
 
     static var entryHint: String {
         switch weight {
-        case .lb: return "lb"
+        case .lb, .all: return "lb"
         case .kg: return "kg"
         case .st: return "st lb, e.g. 15 6.5"
         }
