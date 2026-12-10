@@ -7,6 +7,11 @@ struct TeamPRFitnessApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     init() {
         Brand.applyAppearance()
+        // Once: show weights in lb, stone and kg together (asked for after a single unit was picked).
+        if !UserDefaults.standard.bool(forKey: "unitsAllOnce") {
+            UserDefaults.standard.set("all", forKey: Units.key)
+            UserDefaults.standard.set(true, forKey: "unitsAllOnce")
+        }
         // Started here too, so Health can wake the app in the background.
         HealthSync.shared.startBackgroundObservers()
         WatchBridge.shared.start()

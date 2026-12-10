@@ -2790,7 +2790,12 @@ function getProgress() {
   for (var t = daily.length - 1; t >= 0; t--) { if (daily[t].trend !== null) { lastTrend = daily[t]; break; } }
   var latest = series.length ? series[series.length - 1] : null;
   var current = lastTrend ? lastTrend.trend : (latest ? latest.weight : null);
-  var start = profile.startWeight || (peak ? peak.weight : null);
+  // Start = your earliest weigh-in (so history brought in from Apple Health or another app counts),
+  // falling back to the weight entered at setup when there's no history.
+  var first = series.length ? series[0] : null;
+  series.forEach(function(s) { if (!first || s.iso < first.iso) first = s; });
+  var start = first ? first.weight : (profile.startWeight || (peak ? peak.weight : null));
+  var startIso = first ? first.iso : null;
   var ach = null;
   try { ach = achievements_(profile, series, daily, logData, calsByIso, healthMap, today); } catch (e) { console.warn(e.message); }
   if (current === null || start === null) return { empty: true, achievements: ach };
@@ -2886,7 +2891,8 @@ function getProgress() {
 
   return {
     start: round1_(start),
-    startSource: profile.startWeight ? 'profile' : 'peak',
+    startSource: first ? 'first' : (profile.startWeight ? 'profile' : 'peak'),
+    startIso: startIso,
     peak: peak ? { weight: round1_(peak.weight), iso: peak.iso } : null,
     current: round1_(current),
     currentStone: stoneLabel_(current),
@@ -4073,8 +4079,10 @@ function achievements_(profile, series, daily, logData, calsByIso, healthMap, to
   var foodBest = streaks_(foodSet, today).best, weighBest = streaks_(weighSet, today).best;
   var maxSteps = 0;
   Object.keys(healthMap).forEach(function(k) { var s = healthMap[k].steps; if (s > maxSteps) maxSteps = s; });
-  var start = profile.startWeight, current = daily.length ? daily[daily.length - 1].trend : null;
-  if (!start) series.forEach(function(s) { if (!start || s.weight > start) start = s.weight; });
+  var start = null, current = daily.length ? daily[daily.length - 1].trend : null;
+  var firstIso = null;
+  series.forEach(function(s) { if (firstIso === null || s.iso < firstIso) { firstIso = s.iso; start = s.weight; } });
+  if (!start) start = profile.startWeight;
   var lost = start && current ? start - current : 0;
   var waterDays = Object.keys(water).filter(function(k) { return water[k] >= waterGoal; }).length;
 

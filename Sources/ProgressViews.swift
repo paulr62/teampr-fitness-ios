@@ -19,6 +19,7 @@ struct ProgressData: Decodable {
     let empty: Bool?
     let start: Double?
     let startSource: String?
+    let startIso: String?
     let peak: Peak?
     let current: Double?
     let currentStone: String?
@@ -276,16 +277,24 @@ struct ProgressTab: View {
 
     @ViewBuilder private func summary(_ p: ProgressData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            let lost = p.lost ?? 0
+            let since = p.startIso.flatMap { Parse.isoDate($0) }.map { $0.formatted(.dateTime.day().month(.abbreviated).year()) }
             HStack(alignment: .firstTextBaseline) {
-                Text(Units.primary(p.lost ?? 0)).font(.system(size: 40, weight: .bold, design: .rounded))
+                Text(Units.primary(lost)).font(.system(size: 40, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.6).lineLimit(1)
-                Text("lost").foregroundStyle(.secondary)
+                Text(lost >= 0 ? "lost" : "gained").foregroundStyle(lost >= 0 ? Color.brandMuted : Color.over)
             }
-            if let more = Units.secondary(p.lost ?? 0) {
+            if let more = Units.secondary(lost) {
                 Text(more).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandMuted)
             }
-            Text("From \(Units.w(p.start)) to \(Units.w(p.current))")
-                .font(.callout)
+            if let since { Text("Since your first weigh-in on \(since)").font(.footnote).foregroundStyle(Color.brandMuted) }
+            if Units.weight == .all {
+                if let s = p.start { WeightRow(label: "Start", lbs: s) }
+                if let c = p.current { WeightRow(label: "Now (trend)", lbs: c) }
+            } else {
+                Text("From \(Units.w(p.start)) to \(Units.w(p.current))")
+                    .font(.callout)
+            }
             if let pct = p.pctToGoal, let g = p.goal {
                 ProgressView(value: pct / 100) { Text("\(Int(pct))% of the way to \(Units.w(g))") }.tint(.brand)
             }
