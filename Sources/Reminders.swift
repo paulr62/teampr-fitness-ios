@@ -138,6 +138,11 @@ struct RemindersView: View {
                 }
             }
             Section {
+                NavigationLink { NotificationTestView() } label: { IconLabel("Test notifications", "bell.badge") }
+            } footer: {
+                Text("Every reminder below is off until you turn it on. Check permission and send yourself a test here.")
+            }
+            Section {
                 Toggle("Morning weigh-in", isOn: $weighOn)
                 if weighOn { timePicker("Time", $weighTime) }
             } footer: { Text("Skipped if you've already weighed in that day.") }
@@ -185,5 +190,148 @@ struct RemindersView: View {
             get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: Date()) ?? Date() },
             set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); minutes.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0) }
         ), displayedComponents: .hourAndMinute)
+    }
+}
+
+
+// MARK: - Testing notifications
+
+/// Shows whether iOS will deliver the app's notifications, what's scheduled, and sends a test.
+struct NotificationTestView: View {
+    @State private var settings: UNNotificationSettings?
+    @State private var pending: [(title: String, next: Date?)] = []
+    @State private var status: String?
+    @State private var countdown = 0
+
+    var body: some View {
+        List {
+            Section {
+                if let s = settings {
+                    LabeledContent("Permission") {
+                        Text(permissionText(s.authorizationStatus))
+                            .foregroundStyle(s.authorizationStatus == .authorized ? Color.brand : Color.over)
+                    }
+                    if s.authorizationStatus == .authorized || s.authorizationStatus == .provisional {
+                        row("Alerts", s.alertSetting)
+                        row("Lock Screen", s.lockScreenSetting)
+                        row("Notification Centre", s.notificationCenterSetting)
+                        row("Sounds", s.soundSetting)
+                        LabeledContent("Banner style", value: s.alertStyle == .alert ? "Persistent" : (s.alertStyle == .banner ? "Temporary" : "None"))
+                        if s.scheduledDeliverySetting == .enabled {
+                            Text("Scheduled Summary is on for this app, so notifications are held back and delivered in your summary. Turn it off for PR Weight and Fitness in the iPhone's Settings > Notifications.")
+                                .font(.callout).foregroundStyle(Color.over)
+                        }
+                    }
+                    if s.authorizationStatus == .notDetermined {
+                        Button("Allow notifications") {
+                            Task { _ = await Reminders.requestPermission(); await load() }
+                        }
+                    } else if s.authorizationStatus == .denied || s.alertSetting == .disabled {
+                        Button("Open the iPhone's notification settings") {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    }
+                } else {
+                    ProgressView()
+                }
+            } header: {
+                Text("Can the app notify you?")
+            }
+
+            Section {
+                Button { Task { await send(after: 1) } } label: { IconLabel("Send a test now", "bell") }
+                Button { Task { await send(after: 10) } } label: {
+                    IconLabel(countdown > 0 ? "Arriving in \(countdown) s… lock the phone" : "Send a test in 10 seconds", "lock")
+                }
+                .disabled(countdown > 0)
+                if let status { Text(status).font(.callout) }
+            } header: {
+                Text("Send a test")
+            } footer: {
+                Text("\"Now\" shows as a banner while the app is open. Use the 10-second test and lock the phone to see it on the Lock Screen. If nothing arrives, check Focus (Do Not Disturb, Sleep) in Control Centre: Focus can silence the app.")
+            }
+
+            Section {
+                if pending.isEmpty {
+                    Text("Nothing scheduled. Turn on a reminder on the previous screen.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(pending.enumerated()), id: \.offset) { _, p in
+                        LabeledContent(p.title) {
+                            if let d = p.next { Text(d.formatted(.dateTime.weekday(.abbreviated).hour().minute())) }
+                        }
+                    }
+                }
+            } header: {
+                Text("Scheduled (\(pending.count))")
+            }
+        }
+        .navigationTitle("Test notifications")
+        .task { await load() }
+        .refreshable { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            Task { await load() }
+        }
+    }
+
+    private func load() async {
+        let c = UNUserNotificationCenter.current()
+        settings = await c.notificationSettings()
+        let reqs = await c.pendingNotificationRequests()
+        pending = reqs.map { r in
+            let next = (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+                ?? (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+            return (r.content.title.isEmpty ? r.identifier : r.content.title, next)
+        }
+        .sorted { ($0.next ?? .distantFuture) < ($1.next ?? .distantFuture) }
+    }
+
+    private func send(after seconds: TimeInterval) async {
+        let c = UNUserNotificationCenter.current()
+        var s = await c.notificationSettings()
+        if s.authorizationStatus == .notDetermined {
+            _ = await Reminders.requestPermission()
+            s = await c.notificationSettings()
+        }
+        settings = s
+        guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else {
+            status = "Notifications aren't allowed for this app, so the test can't be shown. Use the button above to turn them on."
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "Test notification"
+        content.body = "Notifications from PR Weight and Fitness are working."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+        do {
+            try await c.add(UNNotificationRequest(identifier: "test-" + UUID().uuidString, content: content, trigger: trigger))
+            status = seconds > 1 ? "Sent. Lock the phone now." : "Sent."
+            if seconds > 1 {
+                countdown = Int(seconds)
+                while countdown > 0 {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    countdown -= 1
+                }
+            }
+        } catch {
+            status = "iOS refused the test: \(error.localizedDescription)"
+        }
+    }
+
+    private func permissionText(_ a: UNAuthorizationStatus) -> String {
+        switch a {
+        case .authorized: return "Allowed"
+        case .denied: return "Turned off"
+        case .notDetermined: return "Not asked yet"
+        case .provisional: return "Quiet (provisional)"
+        case .ephemeral: return "Temporary"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    private func row(_ label: String, _ v: UNNotificationSetting) -> some View {
+        LabeledContent(label) {
+            Text(v == .enabled ? "On" : (v == .disabled ? "Off" : "Not available"))
+                .foregroundStyle(v == .disabled ? Color.over : .secondary)
+        }
     }
 }
