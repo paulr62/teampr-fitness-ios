@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         // Bring Bluetooth up straight away when iOS relaunches the app for the scale,
         // or when a scale has been used before (so background weigh-ins keep working).
-        if launchOptions?[.bluetoothCentrals] != nil || ScaleService.hasKnownScale {
+        if launchOptions?[.bluetoothCentrals] != nil || (ScaleService.hasKnownScale && ScaleService.backgroundOn) {
             _ = ScaleService.shared
         }
         return true

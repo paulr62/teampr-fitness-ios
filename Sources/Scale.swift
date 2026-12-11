@@ -60,7 +60,11 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     static let shared = ScaleService()
     static let backgroundKey = "scaleBackground"
     static let knownScaleKey = "scaleID"
-    static var backgroundOn: Bool { UserDefaults.standard.object(forKey: backgroundKey) as? Bool ?? true }
+    /// Off unless the person turns it on, so other phones in the house don't pick up the scale.
+    static var backgroundOn: Bool { UserDefaults.standard.object(forKey: backgroundKey) as? Bool ?? false }
+    /// A weigh-in caught in the background must be this close to your last one (plus a little
+    /// for each week since), so a phone ignores other people in the house.
+    static let matchWindowLbs = 7.0
     /// True once a scale has connected, so the app sets up Bluetooth at launch.
     static var hasKnownScale: Bool { UserDefaults.standard.string(forKey: knownScaleKey) != nil }
 
@@ -78,6 +82,8 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private var savedThisWeighIn = false
     private var lastCommit: Date?
     private var inForeground = true
+    private var rejectedUntil: Date?
+    private var rejectTask: UIBackgroundTaskIdentifier = .invalid
 
     private let service = CBUUID(string: "FFF0")
     private let notifyChar = CBUUID(string: "FFF4")
@@ -160,6 +166,8 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
             if savedThisWeighIn || pendingLocked != nil { resetWeighIn() }
             return
         }
+        // Just let go of someone else's weigh-in: give their phone the scale.
+        if let r = rejectedUntil, r > Date() { return }
         if scale == nil, p.state == .disconnected {
             scale = p
             p.delegate = self
@@ -186,6 +194,8 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         if let f = pendingLocked, !savedThisWeighIn { commit(f) }
         // The scale has gone to sleep: the next time it connects is a new weigh-in.
         if savedThisWeighIn { resetWeighIn() }
+        // After letting go of someone else's weigh-in, wait before listening again.
+        if let r = rejectedUntil, r > Date() { return }
         // Wait for it to wake up again.
         if Self.backgroundOn {
             scale = p
@@ -222,6 +232,10 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
             return
         }
         locked = true
+        if !inForeground, !isProbablyMine(f) {
+            letGo()
+            return
+        }
         if f.impedanceRaw > 0 {
             commit(f)
         } else {
@@ -264,6 +278,49 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         if let r { body += String(format: " · %.1f%% body fat", r.percent) }
         c.body = body
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "scale-" + UUID().uuidString, content: c, trigger: nil))
+    }
+
+    /// True if a background weigh-in is close to this phone owner's latest weigh-in.
+    private func isProbablyMine(_ f: ScaleFrame) -> Bool {
+        MainActor.assumeIsolated {
+            var d = FetchDescriptor<WeighIn>(sortBy: [SortDescriptor(\.iso, order: .reverse)])
+            d.fetchLimit = 1
+            guard let last = try? AppData.container.mainContext.fetch(d).first else { return true }
+            let p = DateFormatter()
+            p.calendar = Calendar(identifier: .gregorian)
+            p.locale = Locale(identifier: "en_GB_POSIX")
+            p.dateFormat = "yyyy-MM-dd"
+            let days = p.date(from: last.iso).map { max(0, Date().timeIntervalSince($0) / 86400) } ?? 0
+            let window = min(20, Self.matchWindowLbs + days / 7)
+            return abs(f.lbs - last.lbs) <= window
+        }
+    }
+
+    /// Someone else is on the scale: drop the connection so their phone can have it,
+    /// and don't reconnect until their weigh-in is over.
+    private func letGo() {
+        savedThisWeighIn = true
+        pendingLocked = nil
+        fallbackSave?.cancel()
+        fallbackSave = nil
+        let pause: TimeInterval = 25
+        rejectedUntil = Date().addingTimeInterval(pause)
+        if let p = scale { central.cancelPeripheralConnection(p) }
+        if rejectTask == .invalid {
+            rejectTask = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endRejectTask() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [weak self] in
+            guard let self else { return }
+            self.rejectedUntil = nil
+            self.resetWeighIn()
+            self.reconnectKnown()
+            self.endRejectTask()
+        }
+    }
+
+    private func endRejectTask() {
+        if rejectTask != .invalid { UIApplication.shared.endBackgroundTask(rejectTask) }
+        rejectTask = .invalid
     }
 
     private func resetWeighIn() {
@@ -320,7 +377,7 @@ enum ScaleStore {
 struct WeighInView: View {
     @Environment(\.modelContext) private var ctx
     @ObservedObject private var scale = ScaleService.shared
-    @AppStorage(ScaleService.backgroundKey) private var background = true
+    @AppStorage(ScaleService.backgroundKey) private var background = false
     @Query(sort: \WeighIn.iso, order: .reverse) private var weights: [WeighIn]
     @State private var last: BodyFatResult?
 
@@ -406,7 +463,7 @@ struct WeighInView: View {
                     Toggle("Save weigh-ins without opening the app", isOn: $background)
                         .onChange(of: background) { _, _ in ScaleService.shared.backgroundSettingChanged() }
                 } footer: {
-                    Text("After the scale has connected once, the phone keeps listening for it. Step on barefoot and the reading, with body fat, is saved and a notification confirms it, even with the app closed. It stops if you swipe the app away in the app switcher; opening the app starts it again. If INSMART can't find the scale while this is on, turn it off.")
+                    Text("After the scale has connected once, the phone keeps listening for it. Step on barefoot and the reading, with body fat, is saved and a notification confirms it, even with the app closed. Only weigh-ins within about 7 lb of your last one are saved this way, so someone else using the scale is ignored and their phone gets it instead. If two people in the house weigh within 7 lb of each other, only one of them should turn this on. It stops if you swipe the app away in the app switcher; opening the app starts it again. If INSMART can't find the scale while this is on, turn it off.")
                 }
             }
             .navigationTitle("Weigh in")
