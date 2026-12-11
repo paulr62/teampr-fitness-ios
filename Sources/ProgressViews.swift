@@ -551,7 +551,7 @@ struct ForecastSection: View {
         p.dateFormat = "yyyy-MM-dd"
         guard let d = p.date(from: iso) else { return iso }
         let sameYear = Calendar.current.component(.year, from: d) == Calendar.current.component(.year, from: Date())
-        return d.formatted(.dateTime.day().month(.abbreviated).year(sameYear ? .omitted : .defaultDigits))
+        return sameYear ? d.formatted(.dateTime.day().month(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated).year())
     }
 }
 
