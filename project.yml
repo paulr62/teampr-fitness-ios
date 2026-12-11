@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.3.0"
+    MARKETING_VERSION: "2.4.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -75,6 +75,7 @@ targets:
           - uk.teampr.fitness.backup
         UIBackgroundModes:
           - fetch
+          - bluetooth-central
         NSBluetoothAlwaysUsageDescription: PR Weight and Fitness connects to your Bluetooth scale to read your weigh-ins.
     entitlements:
       path: Sources/TeamPRFitness.entitlements

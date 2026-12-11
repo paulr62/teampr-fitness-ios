@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import BackgroundTasks
+import SwiftData
 
 /// Phone-only mode: a backup file once a day, written to a folder you choose
 /// (normally in iCloud Drive). Runs when the app goes into the background and,
@@ -64,6 +65,84 @@ enum AutoBackup {
         }
     }
 
+    // MARK: Checking a backup
+
+    struct CheckResult {
+        struct Row: Identifiable { let name: String; let inBackup: Int; let onPhone: Int; var id: String { name } }
+        let fileName: String
+        let modified: Date?
+        let bytes: Int
+        let count: Int          // automatic backups in the folder
+        let rows: [Row]
+        let pairsInBackup: Int
+        let pairsOnPhone: Int
+        let problems: [String]
+        var ok: Bool { problems.isEmpty }
+    }
+
+    /// Opens the newest automatic backup and checks it would restore: it reads, it's a phone
+    /// backup, and it holds about as much as the phone does. Changes nothing.
+    @MainActor
+    static func checkLatest() async throws -> CheckResult {
+        guard let folder = resolveFolder() else { throw APIError.unreadable("Choose a folder for automatic backups first.") }
+        let ok = folder.startAccessingSecurityScopedResource()
+        defer { if ok { folder.stopAccessingSecurityScopedResource() } }
+        let fm = FileManager.default
+        let files = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "json" }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+        guard let newest = files.first else { throw APIError.unreadable("There are no automatic backups in \(folder.lastPathComponent) yet.") }
+
+        // A coordinated read downloads the file from iCloud first if it isn't on the phone.
+        let url = newest
+        let data: Data = try await Task.detached { () throws -> Data in
+            try AutoBackup.coordinatedRead(url)
+        }.value
+        let values = try? newest.resourceValues(forKeys: [.contentModificationDateKey])
+
+        var problems: [String] = []
+        let backup = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let sheets = backup?["sheets"] as? [String: Any]
+        if backup == nil { problems.append("The file isn't readable JSON. It may be damaged or still syncing.") }
+        else if sheets == nil { problems.append("The file doesn't look like a PR Weight and Fitness backup.") }
+
+        let live = (try? JSONSerialization.jsonObject(with: try await LocalBackend.shared.exportStore())) as? [String: Any]
+        let liveSheets = live?["sheets"] as? [String: Any] ?? [:]
+        func rows(_ s: [String: Any], _ name: String) -> Int { max(0, ((s[name] as? [Any])?.count ?? 0) - 1) }
+        let names: [(String, String)] = [("WeightHistory", "Weigh-ins"), ("DailyLog", "Food diary entries"),
+                                         ("HealthMetrics", "Health days"), ("Water", "Water entries"),
+                                         ("Workouts", "Workouts"), ("SavedMeals", "Saved meals")]
+        var out: [CheckResult.Row] = []
+        for (key, label) in names {
+            let b = sheets.map { rows($0, key) } ?? 0, p = rows(liveSheets, key)
+            if b == 0 && p == 0 { continue }
+            out.append(.init(name: label, inBackup: b, onPhone: p))
+            // Anything added since the backup is expected; a backup with far less than the phone isn't.
+            if sheets != nil, p >= 10, Double(b) < Double(p) * 0.8 {
+                problems.append("\(label): the backup has \(b), the phone has \(p).")
+            }
+        }
+        let ctx = AppData.container.mainContext
+        let pairsPhone = ((try? ctx.fetch(FetchDescriptor<CalibrationPair>())) ?? []).count
+        let pairsBackup = (backup?["calibration"] as? [Any])?.count ?? 0
+        let age = Date().timeIntervalSince(values?.contentModificationDate ?? .distantPast)
+        if age > 3 * 86400 { problems.append("The newest backup is \(Int(age / 86400)) days old.") }
+        return CheckResult(fileName: newest.lastPathComponent, modified: values?.contentModificationDate, bytes: data.count,
+                           count: files.count, rows: out, pairsInBackup: pairsBackup, pairsOnPhone: pairsPhone, problems: problems)
+    }
+
+    nonisolated static func coordinatedRead(_ url: URL) throws -> Data {
+        var data: Data?
+        var readError: Error?
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { u in
+            do { data = try Data(contentsOf: u) } catch { readError = error }
+        }
+        if let e = coordError ?? readError { throw e }
+        guard let data else { throw APIError.unreadable("The backup couldn't be read.") }
+        return data
+    }
+
     /// Deletes all but the newest `keep` automatic backups (only files this app named).
     private static func prune(_ folder: URL) {
         let fm = FileManager.default
@@ -113,6 +192,20 @@ struct AutoBackupSection: View {
                 .disabled(busy || folder == nil)
             }
             if let status { Text(status).font(.callout) }
+            if enabled {
+                LabeledContent("Last backup") {
+                    if lastBackup > 0 {
+                        let d = Date(timeIntervalSince1970: lastBackup)
+                        Text(d, format: .relative(presentation: .named))
+                            .foregroundStyle(Date().timeIntervalSince(d) > 2 * 86400 ? Color.over : .secondary)
+                    } else {
+                        Text("Not yet").foregroundStyle(Color.over)
+                    }
+                }
+                if folder != nil {
+                    NavigationLink { BackupCheckView() } label: { IconLabel("Check the latest backup", "checkmark.shield") }
+                }
+            }
         } header: {
             Text("Automatic backup")
         } footer: {
@@ -130,6 +223,66 @@ struct AutoBackupSection: View {
             case .failure:
                 if folder == nil { enabled = false }
             }
+        }
+    }
+}
+
+
+/// Reads the newest automatic backup and shows what's in it, compared with the phone.
+struct BackupCheckView: View {
+    @State private var result: AutoBackup.CheckResult?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let r = result {
+                Section {
+                    IconLabel(r.ok ? "This backup looks good" : "Something needs a look",
+                              r.ok ? "checkmark.shield" : "exclamationmark.triangle",
+                              tint: r.ok ? Color.brand : Color.over)
+                        .font(.headline)
+                    ForEach(r.problems, id: \.self) { Text($0).font(.callout) }
+                    if r.ok {
+                        Text("It opened, it's a complete phone backup, and it holds about the same as the phone. Restoring from it would bring all of this back.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                Section("File") {
+                    LabeledContent("Name", value: r.fileName)
+                    if let m = r.modified { LabeledContent("Saved", value: m.formatted(date: .abbreviated, time: .shortened)) }
+                    LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(r.bytes), countStyle: .file))
+                    LabeledContent("Backups in the folder", value: "\(r.count)")
+                }
+                Section {
+                    ForEach(r.rows) { row in
+                        LabeledContent(row.name) {
+                            Text("\(row.inBackup.formatted()) · \(row.onPhone.formatted())").monospacedDigit()
+                        }
+                    }
+                    LabeledContent("Body fat calibration pairs") {
+                        Text("\(r.pairsInBackup) · \(r.pairsOnPhone)").monospacedDigit()
+                    }
+                } header: {
+                    Text("In the backup · on the phone")
+                } footer: {
+                    Text("The phone can have a few more than the backup: anything added since it was saved goes into tonight's backup.")
+                }
+            } else if let error {
+                Section {
+                    IconLabel("Couldn't check the backup", "exclamationmark.triangle", tint: Color.over)
+                    Text(error).font(.callout)
+                }
+            } else {
+                HStack { ProgressView(); Text("Opening the newest backup…").foregroundStyle(.secondary) }
+            }
+            Section {
+                Text("This only reads the backup. Nothing on the phone is changed.").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Backup check")
+        .task {
+            do { result = try await AutoBackup.checkLatest() }
+            catch { self.error = error.localizedDescription }
         }
     }
 }

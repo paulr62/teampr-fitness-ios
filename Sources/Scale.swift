@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import CoreBluetooth
+import UserNotifications
 
 // MARK: - Protocol of the Lefu "BodyFat Scale1" (INSMART / Team RH), decoded from captures
 //
@@ -49,35 +50,99 @@ enum ScaleProtocol {
 // MARK: - Bluetooth
 
 /// Listens for the scale, connects automatically (impedance only arrives over the
-/// connection) and hands over one finished reading per weigh-in.
+/// connection) and saves one finished reading per weigh-in.
+///
+/// One shared instance for the whole app. Once the scale has been used, the app keeps a
+/// standing connection request open for it: iOS completes it whenever the scale wakes up,
+/// even with the app in the background or closed by the system, so a weigh-in is saved
+/// without opening the app. (Not after the app is swiped away in the app switcher.)
 final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+    static let shared = ScaleService()
+    static let backgroundKey = "scaleBackground"
+    static let knownScaleKey = "scaleID"
+    static var backgroundOn: Bool { UserDefaults.standard.object(forKey: backgroundKey) as? Bool ?? true }
+    /// True once a scale has connected, so the app sets up Bluetooth at launch.
+    static var hasKnownScale: Bool { UserDefaults.standard.string(forKey: knownScaleKey) != nil }
+
     @Published var status = "Starting Bluetooth…"
     @Published var liveLbs: Double?
     @Published var locked = false
     @Published var connected = false
-
-    /// Called on the main thread once per weigh-in.
-    var onReading: (@MainActor (ScaleFrame) -> Void)?
+    /// The last reading saved, for the Weigh in screen.
+    @Published var lastResult: BodyFatResult?
 
     private var central: CBCentralManager!
     private var scale: CBPeripheral?
     private var pendingLocked: ScaleFrame?
     private var fallbackSave: DispatchWorkItem?
     private var savedThisWeighIn = false
+    private var lastCommit: Date?
+    private var inForeground = true
 
     private let service = CBUUID(string: "FFF0")
     private let notifyChar = CBUUID(string: "FFF4")
 
-    override init() {
+    private override init() {
         super.init()
-        central = CBCentralManager(delegate: self, queue: .main)
+        inForeground = UIApplication.shared.applicationState != .background
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionRestoreIdentifierKey: "uk.teampr.fitness.scale"])
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.inForeground = false; self?.startScan()
+        }
+        nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.inForeground = true; self?.startScan()
+        }
+    }
+
+    /// In the foreground: listen to every advert (live weight on screen). In the background
+    /// iOS only allows a scan for the scale's service, and the standing connection does the rest.
+    private func startScan() {
+        guard central.state == .poweredOn else { return }
+        central.stopScan()
+        if inForeground {
+            central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+        } else if Self.backgroundOn {
+            central.scanForPeripherals(withServices: [service], options: nil)
+        }
+    }
+
+    /// Keeps a connection request open for the scale used before (they never time out).
+    private func reconnectKnown() {
+        guard Self.backgroundOn, central.state == .poweredOn, scale == nil,
+              let s = UserDefaults.standard.string(forKey: Self.knownScaleKey), let id = UUID(uuidString: s),
+              let p = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
+        scale = p
+        p.delegate = self
+        central.connect(p)
+    }
+
+    /// Called when the setting changes.
+    func backgroundSettingChanged() {
+        if Self.backgroundOn {
+            reconnectKnown()
+        } else if let p = scale, !inForeground || p.state != .connected {
+            central.cancelPeripheralConnection(p)
+            scale = nil
+        }
+        startScan()
+    }
+
+    func centralManager(_ c: CBCentralManager, willRestoreState dict: [String: Any]) {
+        if let p = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first {
+            scale = p
+            p.delegate = self
+            if p.state == .connected { connected = true; p.discoverServices([service]) }
+        }
     }
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
         switch c.state {
         case .poweredOn:
             status = "Step on the scale barefoot."
-            c.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+            startScan()
+            reconnectKnown()
         case .unauthorized: status = "Bluetooth permission is off. Turn it on in Settings > PR Weight and Fitness."
         case .poweredOff: status = "Bluetooth is turned off."
         default: status = "Bluetooth isn't ready yet."
@@ -105,6 +170,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         connected = true
+        UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.knownScaleKey)
         p.discoverServices([service])
     }
 
@@ -118,6 +184,14 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         connected = false
         // Connection dropped before the impedance arrived: keep the locked weight.
         if let f = pendingLocked, !savedThisWeighIn { commit(f) }
+        // The scale has gone to sleep: the next time it connects is a new weigh-in.
+        if savedThisWeighIn { resetWeighIn() }
+        // Wait for it to wake up again.
+        if Self.backgroundOn {
+            scale = p
+            p.delegate = self
+            c.connect(p)
+        }
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
@@ -139,6 +213,8 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
 
     private func handle(_ f: ScaleFrame) {
         guard !savedThisWeighIn, f.kg >= 20 else { return }
+        // The scale keeps showing the last result for a while after you step off.
+        if let t = lastCommit, Date().timeIntervalSince(t) < 90 { return }
         liveLbs = f.lbs
         if !f.locked {
             locked = false
@@ -171,7 +247,23 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         liveLbs = f.lbs
         locked = true
         status = f.impedanceOhms == nil ? "Saved (weight only)." : "Saved. You can step off."
-        MainActor.assumeIsolated { onReading?(f) }
+        lastCommit = Date()
+        let background = !inForeground
+        MainActor.assumeIsolated {
+            let r = ScaleStore.save(f, AppData.container.mainContext)
+            lastResult = r
+            if background { Self.notifySaved(f, r) }
+        }
+    }
+
+    /// A notification when a weigh-in was saved without the app open.
+    private static func notifySaved(_ f: ScaleFrame, _ r: BodyFatResult?) {
+        let c = UNMutableNotificationContent()
+        c.title = "Weigh-in saved"
+        var body = Units.w(f.lbs)
+        if let r { body += String(format: " · %.1f%% body fat", r.percent) }
+        c.body = body
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "scale-" + UUID().uuidString, content: c, trigger: nil))
     }
 
     private func resetWeighIn() {
@@ -227,7 +319,8 @@ enum ScaleStore {
 
 struct WeighInView: View {
     @Environment(\.modelContext) private var ctx
-    @StateObject private var scale = ScaleService()
+    @ObservedObject private var scale = ScaleService.shared
+    @AppStorage(ScaleService.backgroundKey) private var background = true
     @Query(sort: \WeighIn.iso, order: .reverse) private var weights: [WeighIn]
     @State private var last: BodyFatResult?
 
@@ -257,7 +350,7 @@ struct WeighInView: View {
                     Text("Close INSMART first (it takes over the scale), keep this screen open, step on barefoot and stay on until it says Saved.")
                 }
 
-                if let r = last ?? todayResult {
+                if let r = scale.lastResult ?? last ?? todayResult {
                     let weight = r.fatLbs + r.leanLbs
                     let kg = weight / 2.20462, leanKg = r.leanLbs / 2.20462
                     let m = BodyFat.heightCm(ctx) / 100
@@ -308,6 +401,13 @@ struct WeighInView: View {
                         Label("Body fat calibration", systemImage: "slider.horizontal.3")
                     }
                 }
+
+                Section {
+                    Toggle("Save weigh-ins without opening the app", isOn: $background)
+                        .onChange(of: background) { _, _ in ScaleService.shared.backgroundSettingChanged() }
+                } footer: {
+                    Text("After the scale has connected once, the phone keeps listening for it. Step on barefoot and the reading, with body fat, is saved and a notification confirms it, even with the app closed. It stops if you swipe the app away in the app switcher; opening the app starts it again. If INSMART can't find the scale while this is on, turn it off.")
+                }
             }
             .navigationTitle("Weigh in")
             .toolbar {
@@ -322,7 +422,6 @@ struct WeighInView: View {
                 BodyFat.seedIfNeeded(ctx)
                 BodyFat.recalculateOnce(ctx, key: "height191")
                 BodyFat.pairFromHealth(ctx)
-                scale.onReading = { f in last = ScaleStore.save(f, ctx) }
             }
         }
     }

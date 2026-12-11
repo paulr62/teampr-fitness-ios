@@ -681,7 +681,7 @@ var API_FUNCTIONS = {
   exportCsv: exportCsv, createProgressReport: createProgressReport,
   searchFoods: searchFoods, usualFoods: usualFoods, searchDiary: searchDiary, logFoodText: logFoodText,
   getFreezer: getFreezer, addToFreezer: addToFreezer, useFromFreezer: useFromFreezer, removeFromFreezer: removeFromFreezer,
-  explainWeight: explainWeight, weeklyReview: weeklyReview, plateauCheck: plateauCheck, mjPatterns: mjPatterns,
+  explainWeight: explainWeight, weeklyReview: weeklyReview, plateauCheck: plateauCheck, weightFactors: weightFactors, mjPatterns: mjPatterns,
   ingestHealth: function(p) { return ingestHealthPayload_(p || {}); }
 };
 
@@ -2889,7 +2889,38 @@ function getProgress() {
     };
   }
 
+  // --- Forecast: when the goal and next milestone arrive at the recent pace of the trend ---
+  var forecast = null;
+  if (lastTrend) {
+    var idxF = trendIndex_(daily), basis = 0, then = null;
+    [28, 21, 14].some(function(n) {
+      var v = trendAt_(daily, idxF, shiftIso_(lastTrend.iso, -n));
+      if (v !== null) { basis = n; then = v; return true; }
+      return false;
+    });
+    if (then !== null) {
+      var perWeek = (then - current) / basis * 7; // positive = losing
+      forecast = { perWeek: round1_(perWeek), basisDays: basis, from: lastTrend.iso };
+      var eta = function(target) {
+        if (!(perWeek > 0.1) || target === null || target === undefined || target >= current) return null;
+        var days = Math.ceil((current - target) / perWeek * 7);
+        return days > 3650 ? null : shiftIso_(lastTrend.iso, days);
+      };
+      if (goal && goal < current) {
+        forecast.goalIso = eta(goal);
+        // A faster and a slower pace either side, so the date isn't read as a promise.
+        if (forecast.goalIso && perWeek > 0.3) {
+          forecast.goalIsoFast = shiftIso_(lastTrend.iso, Math.ceil((current - goal) / (perWeek * 1.25) * 7));
+          forecast.goalIsoSlow = shiftIso_(lastTrend.iso, Math.ceil((current - goal) / (perWeek * 0.75) * 7));
+        }
+      }
+      if (next) { forecast.nextIso = eta(next.weight); forecast.nextLabel = next.label; }
+      forecast.status = perWeek > 0.1 ? 'losing' : (perWeek < -0.1 ? 'gaining' : 'steady');
+    }
+  }
+
   return {
+    forecast: forecast,
     start: round1_(start),
     startSource: first ? 'first' : (profile.startWeight ? 'profile' : 'peak'),
     startIso: startIso,
@@ -3777,6 +3808,101 @@ function explainWeight(dateString) {
   return {
     iso: iso, weight: w.weight, vsTrend: vsTrend, vsLast: vsLast, reasons: reasons,
     note: 'Fat can\'t change by more than a fraction of a pound in a day, so a jump like this is water. Your trend weight smooths it out.'
+  };
+}
+
+// =====================================================================
+// WHAT AFFECTS YOUR WEIGHT
+// Compares the morning weigh-in against the trend (which strips out fat change, so
+// what's left is mostly water and food in the gut) after days with and without each
+// habit. Only shows a factor with enough mornings on both sides.
+// =====================================================================
+
+function weightFactors() {
+  var profile = readProfile_();
+  var series = readWeightSeries_(), daily = computeTrend_(series), idx = trendIndex_(daily);
+  var logData = getSheet_(SHEETS.DAILY).getDataRange().getValues();
+  var calsByIso = caloriesByIso_(logData);
+  var healthMap = mergeLegacySteps_(readHealthMap_(), logData);
+  var targets = computeTargets_(profile, daily, calsByIso, healthMap);
+  var water = readWaterMap_(), workouts = readWorkouts_();
+  var fromIso = shiftIso_(todayIso_(), -365);
+
+  // What happened on each day, from the food log.
+  var food = {};
+  for (var r = 1; r < logData.length; r++) {
+    var d = toIso_(logData[r][0]);
+    if (!d || d < shiftIso_(fromIso, -2)) continue;
+    var f = food[d] || (food[d] = { salty: false, late: false, units: 0 });
+    var name = String(logData[r][2] || '').toLowerCase();
+    if (name === STEPS_ROW_NAME.toLowerCase()) continue;
+    SALTY_WORDS.forEach(function(wd) { if (name.indexOf(wd) >= 0) f.salty = true; });
+    if (timeToString_(logData[r][1]) >= '21:00') f.late = true;
+    var u = String(logData[r][2] || '').match(/\((\d+(?:\.\d+)?)\s*units?\)/i);
+    if (u) f.units += Number(u[1]);
+  }
+  var workoutDays = {};
+  workouts.forEach(function(w) { workoutDays[w.iso] = true; });
+
+  // Each factor: a test for the day before a weigh-in that says yes (true), no (false) or unknown (null).
+  var factors = [
+    { key: 'sleep', icon: 'bed.double', title: 'Short sleep', yes: 'nights under 6 hours', no: 'nights of 7 hours or more',
+      test: function(iso, y) { var h = healthMap[iso] || {}; if (!h.sleepHours) return null; return h.sleepHours < 6 ? true : (h.sleepHours >= 7 ? false : null); } },
+    { key: 'steps', icon: 'figure.walk', title: 'Fewer steps', yes: 'days under 5,000 steps', no: 'days over 8,000 steps',
+      test: function(iso, y) { var h = healthMap[y] || {}; if (!h.steps) return null; return h.steps < 5000 ? true : (h.steps > 8000 ? false : null); } },
+    { key: 'alcohol', icon: 'wineglass', title: 'Alcohol', yes: 'days with 3 or more units', no: 'days with none',
+      test: function(iso, y) { var f = food[y]; if (!f || (calsByIso[y] || 0) < MIN_LOGGED_KCAL) return null; return f.units >= 3 ? true : (f.units === 0 ? false : null); } },
+    { key: 'salty', icon: 'takeoutbag.and.cup.and.straw', title: 'Salty food', yes: 'days with salty food', no: 'days without',
+      test: function(iso, y) { var f = food[y]; if (!f || (calsByIso[y] || 0) < MIN_LOGGED_KCAL) return null; return f.salty; } },
+    { key: 'late', icon: 'moon', title: 'Eating late', yes: 'days with food after 9pm', no: 'days without',
+      test: function(iso, y) { var f = food[y]; if (!f || (calsByIso[y] || 0) < MIN_LOGGED_KCAL) return null; return f.late; } },
+    { key: 'big', icon: 'fork.knife', title: 'Bigger days', yes: 'days over 300 kcal above target', no: 'days at or under target',
+      test: function(iso, y) {
+        var c = calsByIso[y] || 0; if (!targets || c < MIN_LOGGED_KCAL) return null;
+        var t = Math.max(targets.maintenance.floor || 0, targets.targetCalories + exerciseCalories_(profile, healthMap, y).bonus);
+        return c > t + 300 ? true : (c <= t ? false : null); } },
+    { key: 'water', icon: 'drop', title: 'Less water', yes: 'days under 60% of your water target', no: 'days at your target',
+      test: function(iso, y) {
+        if (water[y] === undefined) return null; var t = waterTargetForProfile_(profile, series.length ? series[series.length - 1].weight : 200);
+        return water[y] < t * 0.6 ? true : (water[y] >= t ? false : null); } },
+    { key: 'workout', icon: 'dumbbell', title: 'A workout', yes: 'the 2 days after a workout', no: 'other days',
+      test: function(iso, y) { if (!workouts.length) return null; return !!(workoutDays[y] || workoutDays[shiftIso_(iso, -2)]); } }
+  ];
+  factors.forEach(function(f) { f.y = []; f.n = []; });
+
+  var mornings = 0;
+  series.forEach(function(s) {
+    if (s.iso < fromIso) return;
+    var trend = trendAt_(daily, idx, shiftIso_(s.iso, -1));
+    if (trend === null) return;
+    var resid = s.weight - trend;
+    if (Math.abs(resid) > 8) return; // a misread or a long gap
+    mornings++;
+    var y = shiftIso_(s.iso, -1);
+    factors.forEach(function(f) {
+      var t = f.test(s.iso, y);
+      if (t === true) f.y.push(resid); else if (t === false) f.n.push(resid);
+    });
+  });
+
+  function mean(a) { return a.reduce(function(x, v) { return x + v; }, 0) / a.length; }
+  var MIN = 4, out = [], notEnough = [];
+  factors.forEach(function(f) {
+    if (f.y.length < MIN || f.n.length < MIN) { notEnough.push(f.title); return; }
+    var diff = mean(f.y) - mean(f.n);
+    out.push({
+      key: f.key, icon: f.icon, title: f.title, diff: round1_(diff), withCount: f.y.length, withoutCount: f.n.length,
+      detail: (Math.abs(diff) < 0.2
+        ? 'Little difference: about the same the morning after ' + f.yes + ' as after ' + f.no + '.'
+        : 'On average ' + round1_(Math.abs(diff)) + ' lb ' + (diff > 0 ? 'higher' : 'lower') + ' the morning after ' + f.yes +
+          ' (' + f.y.length + ' times) than after ' + f.no + ' (' + f.n.length + ').')
+    });
+  });
+  out.sort(function(a, b) { return Math.abs(b.diff) - Math.abs(a.diff); });
+  return {
+    mornings: mornings, factors: out, notEnough: notEnough,
+    note: 'Each morning is compared with your trend weight, so fat loss is taken out and what\'s left is mostly water and food still being digested. ' +
+      'These are patterns in your own data, not proof that one thing causes another, and they get more reliable the more you log.'
   };
 }
 

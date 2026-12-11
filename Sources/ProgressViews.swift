@@ -31,6 +31,18 @@ struct ProgressData: Decodable {
     let streaks: Streaks?
     let composition: Composition?
     let achievements: Achievements?
+    let forecast: Forecast?
+
+    struct Forecast: Decodable {
+        let perWeek: Double
+        let basisDays: Int
+        let status: String?
+        let goalIso: String?
+        let goalIsoFast: String?
+        let goalIsoSlow: String?
+        let nextIso: String?
+        let nextLabel: String?
+    }
 
     struct Achievements: Decodable {
         let week: [Day]
@@ -184,6 +196,10 @@ struct ProgressTab: View {
                     Section { summary(p) }
                 }
 
+                if let p = progress, p.empty != true, let f = p.forecast {
+                    ForecastSection(f: f, goal: p.goal)
+                }
+
                 PlateauBanner()
 
                 if let a = progress?.achievements {
@@ -253,6 +269,7 @@ struct ProgressTab: View {
                     NavigationLink { ReportsView() } label: { IconLabel("Report for your GP, and export", "doc.text") }
                     NavigationLink { WeeklyReviewView() } label: { IconLabel("Weekly review", "text.bubble") }
                     NavigationLink { PlateauView() } label: { IconLabel("Plateau check", "pause.circle") }
+                    NavigationLink { WeightFactorsView() } label: { IconLabel("What affects your weight", "chart.bar.xaxis") }
                     NavigationLink { HeartRecoveryView() } label: { IconLabel("Heart and recovery", "heart.text.square") }
                 }
             }
@@ -470,5 +487,143 @@ struct PatternsView: View {
             do { data = try await API.call("getPatterns", as: PatternsData.self) }
             catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+
+// MARK: - Forecast
+
+/// When the goal and the next milestone should arrive at the recent pace of the trend.
+struct ForecastSection: View {
+    let f: ProgressData.Forecast
+    let goal: Double?
+
+    var body: some View {
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: f.status == "losing" ? "arrow.down.right" : (f.status == "gaining" ? "arrow.up.right" : "arrow.right"))
+                    .foregroundStyle(f.status == "gaining" ? Color.over : Color.brand)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(paceText).font(.headline)
+                    Text("Trend weight over the last \(f.basisDays) days").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let g = goal, let iso = f.goalIso {
+                LabeledContent {
+                    Text(Self.date(iso)).bold()
+                } label: {
+                    Text("Goal \(Units.primary(g))")
+                }
+                if let fast = f.goalIsoFast, let slow = f.goalIsoSlow {
+                    Text("Between \(Self.date(fast)) and \(Self.date(slow)) if the pace speeds up or slows down by a quarter.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let label = f.nextLabel, let iso = f.nextIso, iso != f.goalIso {
+                LabeledContent(label, value: Self.date(iso))
+            }
+            if f.status != "losing", goal != nil {
+                Text(f.status == "gaining"
+                     ? "Your trend is going up at the moment, so there's no date for your goal yet."
+                     : "Your trend is level at the moment, so there's no date for your goal yet.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Forecast")
+        } footer: {
+            Text("Worked out from your trend weight, which smooths out daily water changes. Weight loss usually slows as you get lighter, so later dates are less certain.")
+        }
+    }
+
+    private var paceText: String {
+        switch f.status {
+        case "losing": return "Losing \(Units.amount(f.perWeek)) a week"
+        case "gaining": return "Gaining \(Units.amount(-f.perWeek)) a week"
+        default: return "Holding steady"
+        }
+    }
+
+    static func date(_ iso: String) -> String {
+        let p = DateFormatter()
+        p.calendar = Calendar(identifier: .gregorian)
+        p.locale = Locale(identifier: "en_GB_POSIX")
+        p.dateFormat = "yyyy-MM-dd"
+        guard let d = p.date(from: iso) else { return iso }
+        let sameYear = Calendar.current.component(.year, from: d) == Calendar.current.component(.year, from: Date())
+        return d.formatted(.dateTime.day().month(.abbreviated).year(sameYear ? .omitted : .defaultDigits))
+    }
+}
+
+// MARK: - What affects your weight
+
+struct WeightFactors: Decodable {
+    let mornings: Int
+    let factors: [Factor]
+    let notEnough: [String]
+    let note: String
+    struct Factor: Decodable, Identifiable {
+        let key: String
+        let icon: String
+        let title: String
+        let diff: Double
+        let withCount: Int
+        let withoutCount: Int
+        let detail: String
+        var id: String { key }
+    }
+}
+
+struct WeightFactorsView: View {
+    @State private var data: WeightFactors?
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let d = data {
+                if d.factors.isEmpty {
+                    Section {
+                        Text("Not enough yet. This needs at least 4 mornings on each side of a habit, for example 4 weigh-ins after short nights and 4 after good ones. Keep weighing in and logging and check back in a few weeks.")
+                    }
+                } else {
+                    Section {
+                        ForEach(d.factors) { f in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    IconLabel(f.title, f.icon, tint: tint(f.diff))
+                                    Spacer()
+                                    Text(abs(f.diff) < 0.2 ? "little effect" : (f.diff > 0 ? "+" : "−") + Units.amount(abs(f.diff)))
+                                        .font(.subheadline.monospacedDigit().bold())
+                                        .foregroundStyle(tint(f.diff))
+                                }
+                                Text(f.detail).font(.callout).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    } header: {
+                        Text("Your next-morning weight, from \(d.mornings) weigh-ins")
+                    }
+                }
+                if !d.notEnough.isEmpty {
+                    Section("Not enough data yet") {
+                        Text(d.notEnough.joined(separator: ", ")).foregroundStyle(.secondary)
+                    }
+                }
+                Section { Text(d.note).font(.footnote).foregroundStyle(.secondary) }
+            } else if let error {
+                Text(error).foregroundStyle(.red)
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("What affects your weight")
+        .task {
+            do { data = try await API.call("weightFactors", as: WeightFactors.self) }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func tint(_ diff: Double) -> Color {
+        abs(diff) < 0.2 ? Color.brandMuted : (diff > 0 ? Color.over : Color.brand)
     }
 }

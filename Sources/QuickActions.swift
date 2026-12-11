@@ -33,6 +33,11 @@ final class QuickActions: ObservableObject {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Bring Bluetooth up straight away when iOS relaunches the app for the scale,
+        // or when a scale has been used before (so background weigh-ins keep working).
+        if launchOptions?[.bluetoothCentrals] != nil || ScaleService.hasKnownScale {
+            _ = ScaleService.shared
+        }
         return true
     }
 
