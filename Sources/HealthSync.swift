@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import HealthKit
 
 /// Reads Apple Health directly (needs the paid-account build with the HealthKit
@@ -100,11 +101,15 @@ final class HealthSync: ObservableObject {
     func pairCalibration() async -> Int {
         let ctx = AppData.container.mainContext
         let since = Date().addingTimeInterval(-15 * 86400)
-        let readings = ((try? ctx.fetch(FetchDescriptor<WeighIn>())) ?? []).filter {
-            $0.impedance != nil && ($0.measuredAt ?? .distantPast) > since
+        let all: [WeighIn] = (try? ctx.fetch(FetchDescriptor<WeighIn>())) ?? []
+        var readings: [WeighIn] = []
+        for w in all {
+            guard w.impedance != nil, let t = w.measuredAt, t > since else { continue }
+            readings.append(w)
         }
         guard !readings.isEmpty else { return 0 }
-        let existing = Set(((try? ctx.fetch(FetchDescriptor<CalibrationPair>())) ?? []).map(\.iso))
+        let pairs: [CalibrationPair] = (try? ctx.fetch(FetchDescriptor<CalibrationPair>())) ?? []
+        let existing: Set<String> = Set(pairs.map { $0.iso })
         let d = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: HKQuantityType(.bodyFatPercentage), predicate: pred(since.addingTimeInterval(-3600), Date()))],
             sortDescriptors: [SortDescriptor(\.startDate)])
