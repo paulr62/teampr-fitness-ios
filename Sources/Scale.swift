@@ -258,13 +258,23 @@ struct WeighInView: View {
                 }
 
                 if let r = last ?? todayResult {
-                    Section("Body composition") {
+                    let weight = r.fatLbs + r.leanLbs
+                    let kg = weight / 2.20462, leanKg = r.leanLbs / 2.20462
+                    let m = BodyFat.heightCm(ctx) / 100
+                    Section {
                         HStack {
                             stat(String(format: "%.1f%%", r.percent), "Body fat", .brand)
-                            stat(Units.w(r.fatLbs), "Fat", .orange)
-                            stat(Units.w(r.leanLbs), "Lean", Color.water)
+                            stat(String(format: "%.1f", m > 0 ? kg / (m * m) : 0), "BMI", Color.protein)
+                            stat("\(Int((370 + 21.6 * leanKg).rounded()).formatted())", "BMR kcal", Color.fibre)
                         }
                         .padding(.vertical, 4)
+                        WeightRow(label: "Fat mass", lbs: r.fatLbs)
+                        WeightRow(label: "Lean mass (everything that isn't fat)", lbs: r.leanLbs)
+                        LabeledContent("Body water (estimate)", value: String(format: "%.1f L · %.0f%% of weight", leanKg * 0.73, leanKg * 0.73 / kg * 100))
+                    } header: {
+                        Text("Body composition")
+                    } footer: {
+                        Text("Body fat from the app's calibrated formula. BMI from your weight and height. BMR (calories your body uses at rest) from lean mass, using the Katch–McArdle formula. Body water is about 73% of lean mass. Estimates, not medical measurements.")
                     }
                 }
 

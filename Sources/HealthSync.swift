@@ -79,6 +79,8 @@ final class HealthSync: ObservableObject {
             }
         }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastSyncKey)
+        let paired = await pairCalibration()
+        if paired > 0 { status = (status ?? "") + " Added \(paired) body fat calibration pair\(paired == 1 ? "" : "s") from INSMART." }
         // Keep the widgets current even when the app was only woken in the background.
         await WidgetBridge.flushPendingWater()
         let todayIso = Parse.isoString(Date())
@@ -88,6 +90,44 @@ final class HealthSync: ObservableObject {
         }
         status = "Synced \(sent) day\(sent == 1 ? "" : "s") from Apple Health."
         NotificationCenter.default.post(name: Self.syncedNotification, object: nil)
+    }
+
+    // MARK: Body fat calibration from INSMART
+
+    /// Pairs the app's own scale readings (which have impedance) with a body fat reading another
+    /// app, such as INSMART, wrote to Health within 20 minutes. Each pair sharpens the formula.
+    /// Returns how many pairs were added.
+    func pairCalibration() async -> Int {
+        let ctx = AppData.container.mainContext
+        let since = Date().addingTimeInterval(-15 * 86400)
+        let readings = ((try? ctx.fetch(FetchDescriptor<WeighIn>())) ?? []).filter {
+            $0.impedance != nil && ($0.measuredAt ?? .distantPast) > since
+        }
+        guard !readings.isEmpty else { return 0 }
+        let existing = Set(((try? ctx.fetch(FetchDescriptor<CalibrationPair>())) ?? []).map(\.iso))
+        let d = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(.bodyFatPercentage), predicate: pred(since.addingTimeInterval(-3600), Date()))],
+            sortDescriptors: [SortDescriptor(\.startDate)])
+        guard let samples = try? await d.result(for: store) else { return 0 }
+        let mine = Bundle.main.bundleIdentifier ?? ""
+        let others = samples.filter { $0.sourceRevision.source.bundleIdentifier != mine }
+        var added = 0
+        for w in readings where !existing.contains(w.iso) {
+            guard let t = w.measuredAt, let z = w.impedance else { continue }
+            let near = others.filter { abs($0.startDate.timeIntervalSince(t)) <= 20 * 60 }
+            guard let s = near.min(by: { abs($0.startDate.timeIntervalSince(t)) < abs($1.startDate.timeIntervalSince(t)) }) else { continue }
+            let bf = s.quantity.doubleValue(for: .percent()) * 100
+            guard bf > 3, bf < 70 else { continue }
+            let when = s.startDate.formatted(date: .omitted, time: .shortened)
+            ctx.insert(CalibrationPair(iso: w.iso, lbs: w.lbs, impedance: z, bodyFat: (bf * 10).rounded() / 10,
+                                       note: "Automatic: \(s.sourceRevision.source.name) at \(when)"))
+            added += 1
+        }
+        if added > 0 {
+            try? ctx.save()
+            BodyFat.recalculateAll(ctx)
+        }
+        return added
     }
 
     // MARK: Background

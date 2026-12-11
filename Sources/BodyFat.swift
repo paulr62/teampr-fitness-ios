@@ -134,6 +134,16 @@ enum BodyFat {
         if added { try? ctx.save() }
     }
 
+    /// Recalculates every stored scale reading with the current formula (after new pairs).
+    static func recalculateAll(_ ctx: ModelContext) {
+        let h = heightCm(ctx), f = fit(ctx)
+        for w in (try? ctx.fetch(FetchDescriptor<WeighIn>())) ?? [] {
+            guard let z = w.impedance else { continue }
+            w.bodyFat = estimate(lbs: w.lbs, impedance: z, heightCm: h, fit: f)?.percent
+        }
+        try? ctx.save()
+    }
+
     /// Recalculates stored weigh-ins once, after the formula's inputs change in an update.
     static func recalculateOnce(_ ctx: ModelContext, key: String) {
         let k = "bodyFatRecalc." + key
