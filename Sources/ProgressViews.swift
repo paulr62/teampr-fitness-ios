@@ -193,7 +193,11 @@ struct ProgressTab: View {
                 if let error { Section { Text(error).foregroundStyle(Color.fibre) } }
 
                 if let p = progress, p.empty != true {
-                    Section { summary(p) }
+                    Section { ProgressHero(p: p) }
+                        .listRowBackground(
+                            LinearGradient(colors: [Color.brand, Color.brand.opacity(0.78)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
                 }
 
                 if let p = progress, p.empty != true, let f = p.forecast {
@@ -639,5 +643,69 @@ struct WeightFactorsView: View {
 
     private func tint(_ diff: Double) -> Color {
         abs(diff) < 0.2 ? Color.brandMuted : (diff > 0 ? Color.over : Color.brand)
+    }
+}
+
+
+// MARK: - Hero card
+
+/// The big terracotta card at the top of Progress: how much has gone, start, now and goal.
+struct ProgressHero: View {
+    let p: ProgressData
+
+    var body: some View {
+        let lost = p.lost ?? 0
+        let since = p.startIso.flatMap { Parse.isoDate($0) }.map { $0.formatted(.dateTime.day().month(.abbreviated).year()) }
+        VStack(alignment: .leading, spacing: 12) {
+            Text(lost >= 0 ? "LOST SO FAR" : "UP SO FAR")
+                .font(.system(.caption, design: .rounded).weight(.bold))
+                .tracking(1.4)
+                .opacity(0.85)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Units.primary(abs(lost)))
+                    .font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                if let more = Units.secondary(abs(lost)) {
+                    Text(more).font(.system(.subheadline, design: .rounded).weight(.semibold)).opacity(0.85)
+                }
+            }
+            HStack(spacing: 0) {
+                stat("Start", p.start)
+                stat("Now", p.current)
+                stat("Goal", p.goal)
+            }
+            if let pct = p.pctToGoal, p.goal != nil {
+                VStack(alignment: .leading, spacing: 6) {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.25))
+                            Capsule().fill(Color.white).frame(width: g.size.width * min(1, max(0, pct / 100)))
+                        }
+                    }
+                    .frame(height: 10)
+                    Text("\(Int(pct))% of the way to your goal")
+                        .font(.system(.footnote, design: .rounded).weight(.semibold))
+                }
+            }
+            if let n = p.next {
+                Label("Next: \(n.label), \(Units.amount(n.toGo ?? 0)) to go", systemImage: "flag.fill")
+                    .font(.system(.callout, design: .rounded).weight(.medium))
+            }
+            if let since {
+                Text("Since your first weigh-in on \(since)").font(.caption).opacity(0.8)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private func stat(_ label: String, _ lbs: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(.caption, design: .rounded)).opacity(0.8)
+            Text(lbs.map { Units.primary($0) } ?? "–")
+                .font(.system(.headline, design: .rounded).weight(.bold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

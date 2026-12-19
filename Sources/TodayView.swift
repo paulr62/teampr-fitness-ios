@@ -82,10 +82,11 @@ struct TodayView: View {
         NavigationStack {
             List {
                 Section {
-                    DateBar(iso: model.iso, isToday: model.isToday,
-                            onShift: { model.shift($0) }, onPick: { model.jump(to: $0) }, onToday: { model.goToToday() })
+                    TodayHeader(iso: model.iso, isToday: model.isToday, name: AppPrefs.name,
+                                onShift: { model.shift($0) }, onPick: { model.jump(to: $0) }, onToday: { model.goToToday() })
                 }
-                .listRowBackground(model.isToday ? Color.clear : Color.fibre.opacity(0.14))
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 2, trailing: 6))
                 if let e = model.error {
                     Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(Color.over) }
                 }
@@ -95,10 +96,12 @@ struct TodayView: View {
                             .listRowBackground(Color.clear)
                     }
                     Section {
-                        CalorieSummary(data: d)
+                        HeroCard(data: d, onWater: { addWater($0) })
                     } footer: {
                         planNote(d)
                     }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                     if showsLightAppetite(d) {
                         Section {
                             ForEach(ProteinBites.list, id: \.name) { b in
@@ -115,10 +118,13 @@ struct TodayView: View {
                             Text("Small, high-protein bites help you reach your protein when you don't feel like a meal. Tap to add to snacks.")
                         }
                     }
-                    Section { goalsCard(d) }
-                    if let w = d.weekBudget { Section { weekCard(w) } header: { Text("This week") } }
-                    Section("Weight") { weightCard(d) }
-                    Section("Activity & recovery") { healthCard(d) }
+                    Section {
+                        ActivityStrip(chips: activityChips(d))
+                    } header: { SectionTitle("Activity and recovery") }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+                    Section { weightCard(d) } header: { SectionTitle("Weight") }
+                    if let w = d.weekBudget { Section { weekCard(w) } header: { SectionTitle("This week") } }
                     ForEach(FoodRules.meals, id: \.self) { meal in
                         mealSection(meal, d)
                     }
@@ -157,6 +163,23 @@ struct TodayView: View {
             .brandedList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
+            .overlay(alignment: .bottomTrailing) {
+                if model.data != nil {
+                    Button {
+                        addingMeal = FoodRules.mealFromTime(DateFormatter.hm.string(from: Date()))
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 24, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(width: 60, height: 60)
+                            .background(Circle().fill(Color.brand).shadow(color: Color.brand.opacity(0.4), radius: 12, x: 0, y: 6))
+                    }
+                    .padding(.trailing, 20).padding(.bottom, 18)
+                    .accessibilityLabel("Add food")
+                    .sensoryFeedback(.impact(weight: .medium), trigger: addingMeal)
+                }
+            }
             .refreshable {
                 if HealthSync.enabled { await HealthSync.shared.sync(days: 2) }
                 await model.load()
@@ -221,7 +244,7 @@ struct TodayView: View {
                     .padding(.horizontal, 18).padding(.vertical, 12)
                     .background(Color.brandCard, in: Capsule())
                     .shadow(color: .brandShadow, radius: 12, x: 0, y: 4)
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 90)
                     .task(id: u.entry.id) { try? await Task.sleep(for: .seconds(6)); if undo?.entry.id == u.entry.id { undo = nil } }
                 } else if let toast {
                     Text(toast)
@@ -229,7 +252,7 @@ struct TodayView: View {
                         .padding(.horizontal, 18).padding(.vertical, 12)
                         .background(Color.brandCard, in: Capsule())
                         .shadow(color: .brandShadow, radius: 12, x: 0, y: 4)
-                        .padding(.bottom, 14)
+                        .padding(.bottom, 90)
                         .task { try? await Task.sleep(for: .seconds(2.5)); self.toast = nil }
                 }
             }
@@ -246,7 +269,29 @@ struct TodayView: View {
 
     @ViewBuilder private func weightCard(_ d: UserData) -> some View {
         if let t = d.trend?.value {
-            WeightRow(label: "Trend weight", lbs: t)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Trend weight").font(.system(.caption, design: .rounded).weight(.semibold)).foregroundStyle(Color.brandMuted)
+                    Text(Units.primary(t))
+                        .font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    if let more = Units.secondary(t) {
+                        Text(more).font(.system(.subheadline, design: .rounded).weight(.medium)).foregroundStyle(Color.brandMuted)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let c = d.trend?.change7 {
+                    VStack(spacing: 2) {
+                        Image(systemName: c <= 0 ? "arrow.down.right" : "arrow.up.right").font(.system(size: 14, weight: .bold))
+                        Text(Units.change(c)).font(.system(.subheadline, design: .rounded).weight(.bold)).monospacedDigit()
+                        Text("7 days").font(.caption2)
+                    }
+                    .foregroundStyle(c <= 0 ? Color.brand : Color.over)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background((c <= 0 ? Color.brand : Color.over).opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+            }
+            .padding(.vertical, 4)
         }
         if let w = d.weight?.onDate {
             WeightRow(label: "Weighed this day", lbs: w)
@@ -257,9 +302,6 @@ struct TodayView: View {
             }
         } else if let l = d.weight?.latest, let ld = d.weight?.latestDate {
             WeightRow(label: "Last weigh-in, \(ld)", lbs: l)
-        }
-        if let c = d.trend?.change7 {
-            LabeledContent("Last 7 days", value: Units.change(c))
         }
         if let r = d.trend?.ratePerWeek {
             LabeledContent("Average per week", value: Units.change(r))
@@ -483,20 +525,30 @@ struct TodayView: View {
                     }
                 }
             }
-            Button { addingMeal = meal } label: {
-                Label("Add to \(meal.lowercased())", systemImage: "plus.circle.fill")
-                    .font(.system(.body, design: .rounded).weight(.medium))
+            if entries.isEmpty {
+                Button { addingMeal = meal } label: {
+                    Text("Nothing logged yet. Tap to add.")
+                        .font(.system(.callout, design: .rounded))
+                        .foregroundStyle(Color.brandMuted)
+                }
             }
         } header: {
-            HStack {
-                Text(meal)
-                    .font(.system(.footnote, design: .rounded).weight(.semibold))
-                Spacer()
-                if total > 0 {
-                    Text("\(Int(total)) kcal")
-                        .font(.system(.footnote, design: .rounded).weight(.semibold))
+            HStack(spacing: 10) {
+                Image(systemName: Self.mealIcon(meal))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Self.mealTint(meal))
+                    .frame(width: 32, height: 32)
+                    .background(Self.mealTint(meal).opacity(0.15), in: Circle())
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(meal)
+                        .font(.system(.headline, design: .rounded))
+                        .foregroundStyle(.primary)
+                    Text(total > 0 ? "\(Int(total)) kcal" : "Nothing yet")
+                        .font(.system(.caption, design: .rounded).weight(.medium))
                         .monospacedDigit()
+                        .foregroundStyle(Color.brandMuted)
                 }
+                Spacer()
                 Menu {
                     Button { copy(from: shiftedIso(-1), to: model.iso, meal: meal) } label: {
                         Label("Copy the day before's \(meal.lowercased()) here", systemImage: "doc.on.doc")
@@ -507,11 +559,64 @@ struct TodayView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle").font(.body)
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.brandMuted)
+                        .frame(width: 32, height: 32)
                 }
                 .accessibilityLabel("Copy \(meal)")
+                Button { addingMeal = meal } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(Color.brand, in: Circle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Add to \(meal.lowercased())")
             }
+            .textCase(nil)
+            .padding(.bottom, 4)
         }
+    }
+
+    static func mealIcon(_ meal: String) -> String {
+        switch meal {
+        case "Breakfast": return "sunrise.fill"
+        case "Lunch": return "sun.max.fill"
+        case "Dinner": return "moon.stars.fill"
+        default: return "carrot.fill"
+        }
+    }
+
+    static func mealTint(_ meal: String) -> Color {
+        switch meal {
+        case "Breakfast": return .fibre
+        case "Lunch": return .brand
+        case "Dinner": return .steps
+        default: return .water
+        }
+    }
+
+    // MARK: Activity strip
+
+    private func activityChips(_ d: UserData) -> [ActivityChip.Item] {
+        let h = d.health
+        let steps = h?.steps ?? 0, goal = d.targetSteps ?? 8000
+        var out: [ActivityChip.Item] = [
+            .init(icon: "figure.walk", value: Int(steps).formatted(), label: "of \(Int(goal).formatted()) steps", tint: .steps,
+                  progress: steps / max(1, goal)),
+            .init(icon: "flame.fill", value: h?.activeEnergy.map { "\(Int($0))" } ?? "–", label: "active kcal", tint: .brand),
+            .init(icon: "timer", value: h?.exerciseMinutes.map { "\(Int($0))" } ?? "–", label: "exercise min", tint: .fibre),
+            .init(icon: "bed.double.fill", value: h?.sleepHours.map { Fmt.hoursMinutes($0) } ?? "–", label: "sleep", tint: .steps),
+            .init(icon: "heart.fill", value: h?.restingHR.map { "\(Int($0))" } ?? "–", label: "resting HR", tint: .over),
+            .init(icon: "waveform.path.ecg", value: h?.hrv.map { "\(Int($0))" } ?? "–", label: "HRV ms", tint: .water),
+        ]
+        if let w = d.workouts?.first {
+            out.insert(.init(icon: "checkmark.circle.fill", value: w.mins.map { "\(Int($0)) min" } ?? "Done",
+                             label: (w.type ?? "Workout").lowercased(), tint: .brand), at: 1)
+        }
+        return out
     }
 
     /// Changes when today's meals or weigh-in change, so reminders are rebuilt.
@@ -1059,5 +1164,305 @@ struct WeightRow: View {
             .font(.system(.body, design: .rounded).weight(.semibold)).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.75)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+
+// MARK: - New Today layout
+
+/// Section header in the rounded style.
+struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text)
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+            .foregroundStyle(.primary)
+            .textCase(nil)
+    }
+}
+
+/// "Good morning, Paul" with the logo and the date. Tap the date to pick a day, swipe to move.
+struct TodayHeader: View {
+    let iso: String
+    let isToday: Bool
+    let name: String
+    var onShift: (Int) -> Void
+    var onPick: (Date) -> Void
+    var onToday: () -> Void
+    @State private var picking = false
+    @State private var picked = Date()
+
+    private var date: Date { Parse.isoDate(iso) ?? Date() }
+
+    private var title: String {
+        if isToday {
+            let h = Calendar.current.component(.hour, from: Date())
+            let greeting = h < 12 ? "Good morning" : (h < 18 ? "Good afternoon" : "Good evening")
+            let first = name.split(separator: " ").first.map(String.init) ?? ""
+            return first.isEmpty ? greeting : "\(greeting), \(first)"
+        }
+        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date),
+                                                   to: Calendar.current.startOfDay(for: Date())).day ?? 0
+        return days == 1 ? "Yesterday" : "\(days) days ago"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image("Logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 46, height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(.title2, design: .rounded).weight(.bold))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Button { picked = date; picking = true } label: {
+                        HStack(spacing: 4) {
+                            Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                            Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                        }
+                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                        .foregroundStyle(isToday ? Color.brand : Color.fibre)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Pick a day")
+                }
+                Spacer(minLength: 4)
+                arrow("chevron.left", "Previous day") { onShift(-1) }
+                arrow("chevron.right", "Next day") { onShift(1) }
+                    .disabled(isToday).opacity(isToday ? 0.3 : 1)
+            }
+            if !isToday {
+                Button { onToday() } label: {
+                    Label("Back to today", systemImage: "arrow.uturn.forward")
+                        .font(.system(.callout, design: .rounded).weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+            guard abs(v.translation.width) > abs(v.translation.height) else { return }
+            if v.translation.width < -60 && !isToday { onShift(1) }
+            else if v.translation.width > 60 { onShift(-1) }
+        })
+        .sensoryFeedback(.selection, trigger: iso)
+        .sheet(isPresented: $picking) {
+            NavigationStack {
+                DatePicker("Day", selection: $picked, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .padding()
+                    .navigationTitle("Go to a day")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Today") { picking = false; onToday() } }
+                        ToolbarItem(placement: .confirmationAction) { Button("Go") { picking = false; onPick(picked) } }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func arrow(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.primary)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.brandCard).shadow(color: .brandShadow, radius: 5, x: 0, y: 2))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The big card at the top of Today: calories left, protein, fibre and water rings, and water buttons.
+struct HeroCard: View {
+    let data: UserData
+    var onWater: (Int) -> Void
+
+    var body: some View {
+        let target = data.dayTarget
+        let eaten = data.consumedCalories
+        let left = target - eaten
+        let water = data.water?.ml ?? 0
+        let waterGoal = data.water?.target ?? 2500
+        let proGoal = data.targetProtein ?? 0
+        let fibGoal = data.targetFiber ?? 0
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center, spacing: 18) {
+                ZStack {
+                    Circle().stroke(Color.brandLine, lineWidth: 16)
+                    Circle()
+                        .trim(from: 0, to: target > 0 ? min(1, eaten / target) : 0)
+                        .stroke(left >= 0 ? Color.brand : Color.over, style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.6), value: eaten)
+                    VStack(spacing: 0) {
+                        Text(Int(abs(left)).formatted())
+                            .font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                            .contentTransition(.numericText())
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Text(left >= 0 ? "kcal left" : "kcal over")
+                            .font(.system(.caption, design: .rounded).weight(.semibold))
+                            .foregroundStyle(left >= 0 ? Color.brandMuted : Color.over)
+                    }
+                    .padding(.horizontal, 14)
+                }
+                .frame(width: 148, height: 148)
+                VStack(alignment: .leading, spacing: 12) {
+                    MiniRing(icon: "bolt.fill", title: "Protein", value: "\(Int(data.consumedProtein))", of: "/ \(Int(proGoal)) g",
+                             tint: .protein, progress: data.consumedProtein / max(1, proGoal))
+                    MiniRing(icon: "leaf.fill", title: "Fibre", value: "\(Int(data.consumedFiber))", of: "/ \(Int(fibGoal)) g",
+                             tint: .fibre, progress: data.consumedFiber / max(1, fibGoal))
+                    MiniRing(icon: "drop.fill", title: "Water", value: String(format: "%.1f", water / 1000),
+                             of: String(format: "/ %.1f L", waterGoal / 1000), tint: .water, progress: water / max(1, waterGoal))
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 0) {
+                figure("Eaten", Int(eaten).formatted())
+                figure("Target", Int(target).formatted())
+                if let b = data.exercise?.bonus, b > 0 { figure("Activity", "+\(Int(b))") }
+                if let s = Density.score(cals: eaten, pro: data.consumedProtein, fib: data.consumedFiber), eaten >= 200 {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Quality").font(.system(.caption, design: .rounded)).foregroundStyle(Color.brandMuted)
+                        DensityChip(cals: eaten, pro: data.consumedProtein, fib: data.consumedFiber)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Food quality today: \(Density.meaning(Density.grade(s)))")
+                }
+            }
+            HStack(spacing: 10) {
+                Button { onWater(250) } label: { Label("250 ml", systemImage: "drop.fill") }
+                    .buttonStyle(TileButton(tint: .water))
+                Button { onWater(500) } label: { Label("500 ml", systemImage: "drop.fill") }
+                    .buttonStyle(TileButton(tint: .water))
+            }
+            .contextMenu { Button("Take off 250 ml", systemImage: "minus.circle") { onWater(-250) } }
+            if let top = data.exercise?.topUp, top > 0 {
+                Text("Topped up to the \(Int(data.exercise?.floor ?? 0)) kcal safety minimum.")
+                    .font(.caption).foregroundStyle(Color.brandMuted)
+            }
+        }
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Color.brandCard)
+                .shadow(color: .brandShadow, radius: 14, x: 0, y: 6)
+        )
+    }
+
+    private func figure(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.system(.caption, design: .rounded)).foregroundStyle(Color.brandMuted)
+            Text(value).font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A small ring with an icon, and the figure beside it.
+struct MiniRing: View {
+    let icon: String
+    let title: String
+    let value: String
+    let of: String
+    let tint: Color
+    let progress: Double
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle().stroke(tint.opacity(0.18), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: min(1, max(0, progress)))
+                    .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeOut(duration: 0.5), value: progress)
+                Image(systemName: progress >= 1 ? "checkmark" : icon)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(tint)
+            }
+            .frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(.caption, design: .rounded)).foregroundStyle(Color.brandMuted)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(value).font(.system(.subheadline, design: .rounded).weight(.bold)).monospacedDigit()
+                    Text(of).font(.system(.caption2, design: .rounded)).foregroundStyle(Color.brandMuted)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row of small cards to swipe across: steps, workout, energy, sleep, heart.
+struct ActivityStrip: View {
+    let chips: [ActivityChip.Item]
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(chips) { ActivityChip(item: $0) }
+            }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+struct ActivityChip: View {
+    struct Item: Identifiable {
+        let icon: String
+        let value: String
+        let label: String
+        let tint: Color
+        var progress: Double? = nil
+        var id: String { icon + label }
+    }
+    let item: Item
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: item.icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(item.tint)
+                .frame(width: 30, height: 30)
+                .background(item.tint.opacity(0.14), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.value)
+                    .font(.system(.title3, design: .rounded).weight(.bold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(item.label)
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color.brandMuted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            if let p = item.progress {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(item.tint.opacity(0.18))
+                        Capsule().fill(item.tint).frame(width: g.size.width * min(1, max(0, p)))
+                    }
+                }
+                .frame(height: 6)
+            }
+        }
+        .padding(14)
+        .frame(width: 124, alignment: .leading)
+        .frame(minHeight: 124, alignment: .top)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color.brandCard)
+                .shadow(color: .brandShadow, radius: 8, x: 0, y: 3)
+        )
+        .accessibilityElement(children: .combine)
     }
 }

@@ -385,19 +385,8 @@ struct WeighInView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(spacing: 10) {
-                        if let lbs = scale.liveLbs {
-                            Text(String(format: "%.1f", lbs))
-                                .font(.system(size: 72, weight: .bold, design: .rounded))
-                                .foregroundStyle(scale.locked ? Color.brand : Color.primary)
-                                .contentTransition(.numericText())
-                            Text("lb · \(String(format: "%.1f", lbs / 2.20462)) kg · \(stone(lbs))")
-                                .foregroundStyle(Color.brandMuted)
-                        } else {
-                            Image(systemName: "scalemass")
-                                .font(.system(size: 56, weight: .medium, design: .rounded))
-                                .foregroundStyle(Color.brandMuted)
-                        }
+                    VStack(spacing: 14) {
+                        ScaleDial(lbs: scale.liveLbs, locked: scale.locked, stone: scale.liveLbs.map { stone($0) })
                         Text(scale.status)
                             .font(.system(.headline, design: .rounded))
                         Label(scale.connected ? "Connected to scale" : "Listening for the scale",
@@ -507,5 +496,56 @@ struct WeighInView: View {
         var lb = Int((lbs - Double(st) * 14).rounded())
         if lb == 14 { st += 1; lb = 0 }
         return "\(st)st \(lb)lb"
+    }
+}
+
+
+/// The live weight inside a ring: an arc circles while the scale measures, and the ring
+/// fills when the weight locks.
+struct ScaleDial: View {
+    let lbs: Double?
+    let locked: Bool
+    let stone: String?
+    @State private var spin = false
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.brandLine, lineWidth: 14)
+            if let _ = lbs {
+                if locked {
+                    Circle().stroke(Color.brand, lineWidth: 14)
+                        .transition(.opacity)
+                } else {
+                    Circle()
+                        .trim(from: 0, to: 0.28)
+                        .stroke(Color.brand, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                        .rotationEffect(.degrees(spin ? 360 : 0))
+                        .animation(.linear(duration: 1.1).repeatForever(autoreverses: false), value: spin)
+                        .onAppear { spin = true }
+                        .onDisappear { spin = false }
+                }
+            }
+            VStack(spacing: 4) {
+                if let lbs {
+                    Text(String(format: "%.1f", lbs))
+                        .font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(locked ? Color.brand : Color.primary)
+                        .contentTransition(.numericText())
+                    Text("lb").font(.system(.headline, design: .rounded)).foregroundStyle(Color.brandMuted)
+                    Text("\(String(format: "%.1f", lbs / 2.20462)) kg · \(stone ?? "")")
+                        .font(.system(.subheadline, design: .rounded).weight(.medium))
+                        .foregroundStyle(Color.brandMuted)
+                } else {
+                    Image(systemName: "scalemass")
+                        .font(.system(size: 52, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.brand)
+                    Text("Ready").font(.system(.headline, design: .rounded)).foregroundStyle(Color.brandMuted)
+                }
+            }
+        }
+        .frame(width: 230, height: 230)
+        .padding(.top, 6)
+        .animation(.easeInOut(duration: 0.3), value: locked)
+        .sensoryFeedback(.success, trigger: locked) { _, now in now }
     }
 }
