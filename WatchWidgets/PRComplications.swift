@@ -4,8 +4,8 @@ import SwiftUI
 // Watch face complications. The Watch app saves today's figures in the shared
 // App Group whenever the iPhone sends them; these read that.
 
-private let lime = Color(red: 168 / 255, green: 201 / 255, blue: 127 / 255)
-private let waterBlue = Color(red: 95 / 255, green: 184 / 255, blue: 194 / 255)
+private let lime = Color(red: 232 / 255, green: 139 / 255, blue: 110 / 255)
+private let waterBlue = Color(red: 102 / 255, green: 196 / 255, blue: 200 / 255)
 private func n(_ v: Double) -> String { Int(v.rounded()).formatted() }
 
 struct CEntry: TimelineEntry {

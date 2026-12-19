@@ -20,7 +20,6 @@ struct TeamPRFitnessApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .preferredColorScheme(.dark)
                 .tint(.brand)
         }
         .modelContainer(AppData.container)

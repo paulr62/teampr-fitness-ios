@@ -5,10 +5,10 @@ import AppIntents
 // MARK: - Colours (same as the app)
 
 private enum W {
-    static let lime = Color(red: 168 / 255, green: 201 / 255, blue: 127 / 255)
-    static let bg = Color(red: 14 / 255, green: 17 / 255, blue: 20 / 255)
-    static let card = Color(red: 22 / 255, green: 26 / 255, blue: 31 / 255)
-    static let water = Color(red: 95 / 255, green: 184 / 255, blue: 194 / 255)
+    static let lime = Color(red: 232 / 255, green: 139 / 255, blue: 110 / 255)
+    static let bg = Color(red: 23 / 255, green: 20 / 255, blue: 18 / 255)
+    static let card = Color(red: 36 / 255, green: 31 / 255, blue: 27 / 255)
+    static let water = Color(red: 102 / 255, green: 196 / 255, blue: 200 / 255)
 }
 
 private func n(_ v: Double) -> String { Int(v.rounded()).formatted() }
@@ -59,7 +59,7 @@ private struct CalorieRing: View {
             Circle().stroke(Color.white.opacity(0.12), lineWidth: size * 0.11)
             Circle()
                 .trim(from: 0, to: min(1, s.target > 0 ? s.eaten / s.target : 0))
-                .stroke(over ? Color(red: 224 / 255, green: 135 / 255, blue: 106 / 255) : W.lime, style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
+                .stroke(over ? Color(red: 236 / 255, green: 122 / 255, blue: 122 / 255) : W.lime, style: StrokeStyle(lineWidth: size * 0.11, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Text(n(abs(s.left)))
@@ -146,11 +146,11 @@ struct TodayWidgetView: View {
                 CalorieRing(s: s, size: 112)
                 VStack(spacing: 7) {
                     Bar(label: "Protein", value: "\(n(s.protein))/\(n(s.proteinTarget)) g",
-                        progress: s.proteinTarget > 0 ? s.protein / s.proteinTarget : 0, color: Color(red: 127 / 255, green: 167 / 255, blue: 224 / 255))
+                        progress: s.proteinTarget > 0 ? s.protein / s.proteinTarget : 0, color: Color(red: 125 / 255, green: 174 / 255, blue: 224 / 255))
                     Bar(label: "Fibre", value: "\(n(s.fibre))/\(n(s.fibreTarget)) g",
-                        progress: s.fibreTarget > 0 ? s.fibre / s.fibreTarget : 0, color: Color(red: 217 / 255, green: 165 / 255, blue: 91 / 255))
+                        progress: s.fibreTarget > 0 ? s.fibre / s.fibreTarget : 0, color: Color(red: 229 / 255, green: 176 / 255, blue: 92 / 255))
                     Bar(label: "Steps", value: n(s.steps),
-                        progress: s.stepTarget > 0 ? s.steps / s.stepTarget : 0, color: Color(red: 179 / 255, green: 157 / 255, blue: 219 / 255))
+                        progress: s.stepTarget > 0 ? s.steps / s.stepTarget : 0, color: Color(red: 182 / 255, green: 156 / 255, blue: 224 / 255))
                     Bar(label: "Water", value: String(format: "%.1f / %.1f L", s.waterMl / 1000, s.waterTarget / 1000),
                         progress: s.waterTarget > 0 ? s.waterMl / s.waterTarget : 0, color: W.water)
                     HStack(spacing: 6) { WaterButton(ml: 250); WaterButton(ml: 500) }

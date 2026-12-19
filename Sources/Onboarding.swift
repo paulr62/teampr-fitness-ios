@@ -159,7 +159,7 @@ struct OnboardingView: View {
             Section {
                 VStack(spacing: 14) {
                     Image("Logo").resizable().scaledToFit().frame(width: 160, height: 160)
-                    (Text("PR ").foregroundStyle(.white) + Text("Weight and Fitness").foregroundStyle(.brand))
+                    (Text("PR ").foregroundStyle(.primary) + Text("Weight and Fitness").foregroundStyle(.brand))
                         .font(.title2.weight(.heavy).italic())
                     Text("Track food, weight, activity and progress.")
                         .multilineTextAlignment(.center).foregroundStyle(.secondary)
