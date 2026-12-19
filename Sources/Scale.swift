@@ -385,26 +385,29 @@ struct WeighInView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 10) {
                         if let lbs = scale.liveLbs {
                             Text(String(format: "%.1f", lbs))
                                 .font(.system(size: 72, weight: .bold, design: .rounded))
                                 .foregroundStyle(scale.locked ? Color.brand : Color.primary)
                                 .contentTransition(.numericText())
                             Text("lb · \(String(format: "%.1f", lbs / 2.20462)) kg · \(stone(lbs))")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.brandMuted)
                         } else {
-                            Image(systemName: "scalemass").font(.system(size: 56)).foregroundStyle(.secondary)
+                            Image(systemName: "scalemass")
+                                .font(.system(size: 56, weight: .medium, design: .rounded))
+                                .foregroundStyle(Color.brandMuted)
                         }
-                        Text(scale.status).font(.headline)
+                        Text(scale.status)
+                            .font(.system(.headline, design: .rounded))
                         Label(scale.connected ? "Connected to scale" : "Listening for the scale",
                               systemImage: scale.connected ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.brandMuted)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical)
                 } footer: {
-                    Text("Close INSMART first (it takes over the scale), keep this screen open, step on barefoot and stay on until it says Saved.")
+                    Text("Keep this screen open, step on barefoot and stay on until it says Saved. If no reading arrives, close INSMART (it can take over the scale) and step on again. When INSMART also records the same weigh-in, the app uses its body fat to calibrate itself.")
                 }
 
                 if let r = scale.lastResult ?? last ?? todayResult {
@@ -422,7 +425,7 @@ struct WeighInView: View {
                         WeightRow(label: "Lean mass (everything that isn't fat)", lbs: r.leanLbs)
                         LabeledContent("Body water (estimate)", value: String(format: "%.1f L · %.0f%% of weight", leanKg * 0.73, leanKg * 0.73 / kg * 100))
                     } header: {
-                        Text("Body composition")
+                        Text("Body composition").font(.system(.footnote, design: .rounded).weight(.semibold))
                     } footer: {
                         Text("Body fat from the app's calibrated formula. BMI from your weight and height. BMR (calories your body uses at rest) from lean mass, using the Katch–McArdle formula. Body water is about 73% of lean mass. Estimates, not medical measurements.")
                     }
@@ -433,14 +436,15 @@ struct WeighInView: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(w.iso)
-                                Text(w.source).font(.caption).foregroundStyle(.secondary)
+                                Text(w.source).font(.caption).foregroundStyle(Color.brandMuted)
                             }
                             Spacer()
                             VStack(alignment: .trailing) {
-                                Text(Units.w(w.lbs)).bold()
+                                Text(Units.w(w.lbs))
+                                    .font(.system(.body, design: .rounded).weight(.semibold))
                                 HStack(spacing: 6) {
                                     if let bf = w.bodyFat { Text(String(format: "%.1f%% fat", bf)).foregroundStyle(Color.brand) }
-                                    if let z = w.impedance { Text(String(format: "%.0f Ω", z)).foregroundStyle(.secondary) }
+                                    if let z = w.impedance { Text(String(format: "%.0f Ω", z)).foregroundStyle(Color.brandMuted) }
                                 }.font(.caption)
                             }
                         }
@@ -449,13 +453,13 @@ struct WeighInView: View {
 
                 Section {
                     NavigationLink { WeightLogView() } label: {
-                        Label("All weigh-ins: add, change or delete", systemImage: "list.bullet.rectangle")
+                        IconLabel("All weigh-ins: add, change or delete", "list.bullet.rectangle")
                     }
                     NavigationLink { WeightImportView() } label: {
-                        Label("Import weight history from screenshots", systemImage: "photo.badge.plus")
+                        IconLabel("Import weight history from screenshots", "photo.badge.plus")
                     }
                     NavigationLink { CalibrationView() } label: {
-                        Label("Body fat calibration", systemImage: "slider.horizontal.3")
+                        IconLabel("Body fat calibration", "slider.horizontal.3")
                     }
                 }
 
@@ -466,6 +470,7 @@ struct WeighInView: View {
                     Text("After the scale has connected once, the phone keeps listening for it. Step on barefoot and the reading, with body fat, is saved and a notification confirms it, even with the app closed. Only weigh-ins within about 7 lb of your last one are saved this way, so someone else using the scale is ignored and their phone gets it instead. If two people in the house weigh within 7 lb of each other, only one of them should turn this on. It stops if you swipe the app away in the app switcher; opening the app starts it again. If INSMART can't find the scale while this is on, turn it off.")
                 }
             }
+            .brandedList()
             .navigationTitle("Weigh in")
             .toolbar {
                 NavigationLink {
@@ -490,9 +495,9 @@ struct WeighInView: View {
     }
 
     private func stat(_ value: String, _ label: String, _ colour: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.title3.weight(.bold)).foregroundStyle(colour)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+        VStack(spacing: 3) {
+            Text(value).font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(colour)
+            Text(label).font(.caption).foregroundStyle(Color.brandMuted)
         }
         .frame(maxWidth: .infinity)
     }

@@ -136,7 +136,7 @@ struct TodayView: View {
                         } label: {
                             Label("Copy food from another day", systemImage: "doc.on.doc")
                         }
-                    if let copyMessage { Text(copyMessage).font(.callout).foregroundStyle(Color.brandMuted) }
+                        if let copyMessage { Text(copyMessage).font(.callout).foregroundStyle(Color.brandMuted) }
                     }
                     Section {
                         let tip = Learn.tip(for: model.iso)
@@ -224,12 +224,12 @@ struct TodayView: View {
                     .padding(.bottom, 14)
                     .task(id: u.entry.id) { try? await Task.sleep(for: .seconds(6)); if undo?.entry.id == u.entry.id { undo = nil } }
                 } else if let toast {
-                Text(toast)
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(Color.brandCard, in: Capsule())
-                    .shadow(color: .brandShadow, radius: 12, x: 0, y: 4)
-                    .padding(.bottom, 14)
+                    Text(toast)
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(Color.brandCard, in: Capsule())
+                        .shadow(color: .brandShadow, radius: 12, x: 0, y: 4)
+                        .padding(.bottom, 14)
                         .task { try? await Task.sleep(for: .seconds(2.5)); self.toast = nil }
                 }
             }
@@ -343,7 +343,7 @@ struct TodayView: View {
                 MetricTile(symbol: "drop.fill", title: "Water", tint: .water,
                            value: String(format: "%.1f", water / 1000), of: String(format: "/ %.1f L", waterGoal / 1000),
                            progress: water / max(1, waterGoal)) {
-                        HStack(spacing: 8) {
+                    HStack(spacing: 8) {
                         Button("+250") { addWater(250) }.buttonStyle(TileButton(tint: .water))
                         Button("+500") { addWater(500) }.buttonStyle(TileButton(tint: .water))
                     }
@@ -355,7 +355,7 @@ struct TodayView: View {
             }
         }
         .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
         if workedOut {
             Label("Workout done today", systemImage: "checkmark.circle.fill")
                 .font(.system(.callout, design: .rounded).weight(.semibold))
@@ -433,20 +433,20 @@ struct TodayView: View {
         }
     }
 
-private func tile(_ icon: String, _ value: String, _ label: String, _ tint: Color) -> some View {
-    VStack(spacing: 4) {
-        Image(systemName: icon)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(tint)
-        Text(value)
-            .font(.system(.headline, design: .rounded).weight(.bold))
-            .monospacedDigit()
-        Text(label)
-            .font(.caption2)
-            .foregroundStyle(Color.brandMuted)
+    private func tile(_ icon: String, _ value: String, _ label: String, _ tint: Color) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.system(.headline, design: .rounded).weight(.bold))
+                .monospacedDigit()
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(Color.brandMuted)
         }
         .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
+        .padding(.vertical, 4)
     }
 
     // MARK: Meals
@@ -483,10 +483,10 @@ private func tile(_ icon: String, _ value: String, _ label: String, _ tint: Colo
                     }
                 }
             }
-        Button { addingMeal = meal } label: {
-            Label("Add to \(meal.lowercased())", systemImage: "plus.circle.fill")
-                .font(.system(.body, design: .rounded).weight(.medium))
-        }
+            Button { addingMeal = meal } label: {
+                Label("Add to \(meal.lowercased())", systemImage: "plus.circle.fill")
+                    .font(.system(.body, design: .rounded).weight(.medium))
+            }
         } header: {
             HStack {
                 Text(meal)
@@ -613,20 +613,20 @@ struct CalorieSummary: View {
                     Circle().stroke(Color.brandLine, lineWidth: 14)
                     Circle()
                         .trim(from: 0, to: target > 0 ? min(1, eaten / target) : 0)
-                            .stroke(left >= 0 ? Color.brand : Color.over, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                        .stroke(left >= 0 ? Color.brand : Color.over, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         .animation(.easeOut(duration: 0.6), value: eaten)
-                        VStack(spacing: 2) {
+                    VStack(spacing: 2) {
                         Text(Int(abs(left)).formatted())
                             .font(.system(size: 32, weight: .bold, design: .rounded)).monospacedDigit()
                             .contentTransition(.numericText())
-                            Text(left >= 0 ? "kcal left" : "kcal over")
-                                .font(.system(.caption, design: .rounded).weight(.medium))
-                                .foregroundStyle(left >= 0 ? Color.brandMuted : Color.over)
+                        Text(left >= 0 ? "kcal left" : "kcal over")
+                            .font(.system(.caption, design: .rounded).weight(.medium))
+                            .foregroundStyle(left >= 0 ? Color.brandMuted : Color.over)
                     }
                 }
                 .frame(width: 138, height: 138)
-            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 14) {
                     figure("Eaten", Int(eaten).formatted(), "of \(Int(target).formatted())")
                     if let b = data.exercise?.bonus, b > 0 { figure("Activity added", "+\(Int(b))", nil) }
                     if let s = Density.score(cals: eaten, pro: data.consumedProtein, fib: data.consumedFiber), eaten >= 200 {
@@ -711,7 +711,7 @@ struct EditEntryView: View {
                         Text("This entry is on \(iso). Moving it puts it in today's \(meal.lowercased()) instead.")
                     }
                 }
-            if let error { Text(error).foregroundStyle(Color.over) }
+                if let error { Text(error).foregroundStyle(Color.over) }
             }
             .brandedList()
             .navigationTitle("Edit entry")
@@ -860,7 +860,7 @@ struct DateBar: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
-                    .background(
+                .background(
                     Circle()
                         .fill(Color.brandCard)
                         .shadow(color: .brandShadow, radius: 6, x: 0, y: 2)
@@ -893,9 +893,9 @@ struct MetricTile<Extra: View>: View {
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    Text(of)
-                        .font(.footnote)
-                        .foregroundStyle(Color.brandMuted)
+                Text(of)
+                    .font(.footnote)
+                    .foregroundStyle(Color.brandMuted)
             }
             if Extra.self == EmptyView.self {
                 GeometryReader { g in
@@ -913,7 +913,7 @@ struct MetricTile<Extra: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
+        .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Color.brandCard)
                 .shadow(color: .brandShadow, radius: 10, x: 0, y: 4)
@@ -941,8 +941,8 @@ struct TileButton: ButtonStyle {
         configuration.label
             .font(.system(.footnote, design: .rounded).weight(.semibold))
             .foregroundStyle(tint)
-                .frame(maxWidth: .infinity, minHeight: 34)
-                .background(tint.opacity(configuration.isPressed ? 0.28 : 0.14), in: Capsule())
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .background(tint.opacity(configuration.isPressed ? 0.28 : 0.14), in: Capsule())
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed)
     }
 }
@@ -962,16 +962,16 @@ struct GoalRing: View {
                 Circle().stroke(Color.brandLine, lineWidth: 7)
                 Circle()
                     .trim(from: 0, to: min(1, max(0, progress)))
-                        .stroke(over ? Color.over : (done ? Color.brand : Color.brand.opacity(0.65)),
-                        style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                    .stroke(over ? Color.over : (done ? Color.brand : Color.brand.opacity(0.65)),
+                            style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: done && !over ? "checkmark" : icon)
                     .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(done && !over ? Color.brand : Color.brandMuted)
+                    .foregroundStyle(done && !over ? Color.brand : Color.brandMuted)
             }
             .frame(width: 50, height: 50)
-        Text(value).font(.system(.caption, design: .rounded).weight(.semibold)).monospacedDigit()
-        Text(label).font(.caption2).foregroundStyle(Color.brandMuted)
+            Text(value).font(.system(.caption, design: .rounded).weight(.semibold)).monospacedDigit()
+            Text(label).font(.caption2).foregroundStyle(Color.brandMuted)
         }
         .frame(maxWidth: .infinity)
     }
@@ -1014,7 +1014,7 @@ struct ExplainWeightView: View {
                     }
                     if let n = r.note { Section { Text(n).font(.callout) } }
                 } else if let error {
-                Text(error).foregroundStyle(Color.over)
+                    Text(error).foregroundStyle(Color.over)
                 } else {
                     ProgressView()
                 }

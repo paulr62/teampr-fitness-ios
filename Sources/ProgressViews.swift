@@ -190,7 +190,7 @@ struct ProgressTab: View {
     var body: some View {
         NavigationStack {
             List {
-                if let error { Section { Text(error).foregroundStyle(.orange) } }
+                if let error { Section { Text(error).foregroundStyle(Color.fibre) } }
 
                 if let p = progress, p.empty != true {
                     Section { summary(p) }
@@ -212,20 +212,22 @@ struct ProgressTab: View {
                     }
                     .pickerStyle(.segmented)
                     if let h = history { weightChart(h) } else { ProgressView() }
-                } header: { Text("Weight") }
+                } header: { Text("Weight").font(.system(.footnote, design: .rounded).weight(.semibold)) }
 
                 if let p = progress, let ms = p.milestones, !ms.isEmpty {
                     Section("Milestones") {
                         ForEach(ms) { m in
                             HStack {
                                 Image(systemName: (m.reached ?? false) ? "checkmark.seal.fill" : "circle")
-                                    .foregroundStyle((m.reached ?? false) ? .brand : .secondary)
+                                    .foregroundStyle((m.reached ?? false) ? Color.brand : Color.brandMuted)
                                 VStack(alignment: .leading) {
                                     Text(m.label)
-                                    Text(milestoneDetail(m)).font(.caption).foregroundStyle(.secondary)
+                                    Text(milestoneDetail(m)).font(.caption).foregroundStyle(Color.brandMuted)
                                 }
                                 Spacer()
-                                Text(m.stoneText ?? String(format: "%.0f lb", m.weight)).foregroundStyle(.secondary)
+                                Text(m.stoneText ?? String(format: "%.0f lb", m.weight))
+                                    .font(.system(.subheadline, design: .rounded).weight(.medium))
+                                    .foregroundStyle(Color.brandMuted)
                             }
                         }
                     }
@@ -256,7 +258,7 @@ struct ProgressTab: View {
                             Text("About \(Int(share))% of what you've lost is fat.").font(.callout)
                         }
                     } header: {
-                        Text("Fat vs lean")
+                        Text("Fat vs lean").font(.system(.footnote, design: .rounded).weight(.semibold))
                     } footer: {
                         Text("From \(c.readings ?? c.points.count) scale readings\((c.ignored ?? 0) > 0 ? "; \(c.ignored!) odd readings ignored" : ""). Scale body fat is an estimate; the trend matters more than any one reading.")
                     }
@@ -273,6 +275,7 @@ struct ProgressTab: View {
                     NavigationLink { HeartRecoveryView() } label: { IconLabel("Heart and recovery", "heart.text.square") }
                 }
             }
+            .brandedList()
             .navigationTitle("Progress")
             .refreshable { await load() }
             .task { if progress == nil { await load() } }
@@ -297,12 +300,16 @@ struct ProgressTab: View {
             let lost = p.lost ?? 0
             let since = p.startIso.flatMap { Parse.isoDate($0) }.map { $0.formatted(.dateTime.day().month(.abbreviated).year()) }
             HStack(alignment: .firstTextBaseline) {
-                Text(Units.primary(lost)).font(.system(size: 40, weight: .bold, design: .rounded))
+                Text(Units.primary(lost))
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.6).lineLimit(1)
-                Text(lost >= 0 ? "lost" : "gained").foregroundStyle(lost >= 0 ? Color.brandMuted : Color.over)
+                Text(lost >= 0 ? "lost" : "gained")
+                    .foregroundStyle(lost >= 0 ? Color.brandMuted : Color.over)
             }
             if let more = Units.secondary(lost) {
-                Text(more).font(.subheadline.weight(.semibold)).foregroundStyle(Color.brandMuted)
+                Text(more)
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Color.brandMuted)
             }
             if let since { Text("Since your first weigh-in on \(since)").font(.footnote).foregroundStyle(Color.brandMuted) }
             if Units.weight == .all {
@@ -326,11 +333,11 @@ struct ProgressTab: View {
             ForEach(h.points) { p in
                 if let w = p.weight {
                     PointMark(x: .value("Date", p.date), y: .value("Weight", Units.chart(w)))
-                        .symbolSize(12).foregroundStyle(.gray.opacity(0.6))
+                        .symbolSize(12).foregroundStyle(Color.brandMuted.opacity(0.55))
                 }
                 if let t = p.trend {
                     LineMark(x: .value("Date", p.date), y: .value("Trend", Units.chart(t)))
-                        .foregroundStyle(.blue).interpolationMethod(.monotone)
+                        .foregroundStyle(Color.protein).interpolationMethod(.monotone)
                 }
             }
             if let g = h.goalWeight {
@@ -377,24 +384,26 @@ struct WorkoutsView: View {
 
     var body: some View {
         List {
-            if let error { Text(error).foregroundStyle(.orange) }
+            if let error { Text(error).foregroundStyle(Color.fibre) }
             if let d = data {
                 Section("Minutes per week") {
                     Chart(d.weeks) { w in
                         BarMark(x: .value("Week", w.label), y: .value("Minutes", w.mins))
+                            .foregroundStyle(Color.brand)
                     }
                     .frame(height: 180)
                 }
                 Section("Recent") {
                     ForEach(d.workouts.prefix(40)) { w in
                         VStack(alignment: .leading) {
-                            Text(w.type).bold()
-                            Text(detail(w)).font(.caption).foregroundStyle(.secondary)
+                            Text(w.type).font(.system(.body, design: .rounded).weight(.semibold))
+                            Text(detail(w)).font(.caption).foregroundStyle(Color.brandMuted)
                         }
                     }
                 }
             } else { ProgressView() }
         }
+        .brandedList()
         .navigationTitle("Workouts")
         .task {
             do { data = try await API.call("getWorkouts", [Parse.isoString(Date())], as: WorkoutsData.self) }
@@ -416,13 +425,14 @@ struct HealthHistoryView: View {
                 Text("14 d").tag(14); Text("30 d").tag(30); Text("90 d").tag(90)
             }
             .pickerStyle(.segmented)
-            if let error { Text(error).foregroundStyle(.orange) }
+            if let error { Text(error).foregroundStyle(Color.fibre) }
             chart("Steps", \.steps, .brand)
             chart("Sleep", \.sleepHours, Color.steps, hoursMinutes: true)
-            chart("Resting heart rate", \.restingHR, .red)
-            chart("HRV (ms)", \.hrv, .purple)
-            chart("Active energy (kcal)", \.activeEnergy, .orange)
+            chart("Resting heart rate", \.restingHR, .over)
+            chart("HRV (ms)", \.hrv, .water)
+            chart("Active energy (kcal)", \.activeEnergy, .fibre)
         }
+        .brandedList()
         .navigationTitle("Health history")
         .task(id: days) {
             do { rows = try await API.call("getHealthHistory", [days, Parse.isoString(Date())], as: [HealthDayRow].self) }
@@ -434,7 +444,7 @@ struct HealthHistoryView: View {
         let vals = rows.compactMap { r in r[keyPath: key].map { (r.date, $0) } }
         Section {
             if vals.isEmpty {
-                Text("No data").foregroundStyle(.secondary)
+                Text("No data").foregroundStyle(Color.brandMuted)
             } else {
                 Chart(vals, id: \.0) { v in
                     BarMark(x: .value("Day", v.0, unit: .day), y: .value(title, v.1)).foregroundStyle(color)
@@ -443,7 +453,7 @@ struct HealthHistoryView: View {
                 let avg = vals.reduce(0) { $0 + $1.1 } / Double(vals.count)
                 LabeledContent("Average", value: hoursMinutes ? Fmt.hoursMinutes(avg) : (avg >= 100 ? "\(Int(avg))" : String(format: "%.1f", avg)))
             }
-        } header: { Text(title) }
+        } header: { Text(title).font(.system(.footnote, design: .rounded).weight(.semibold)) }
     }
 }
 
@@ -455,11 +465,11 @@ struct PatternsView: View {
 
     var body: some View {
         List {
-            if let error { Text(error).foregroundStyle(.orange) }
+            if let error { Text(error).foregroundStyle(Color.fibre) }
             if let d = data {
                 Section {
                     Text("From \(d.days) fully logged days\(d.from.map { " since \($0)" } ?? "").")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(Color.brandMuted)
                     if d.needMore ?? false {
                         Text("Log a few more full days for more insights.").font(.callout)
                     }
@@ -467,9 +477,10 @@ struct PatternsView: View {
                 ForEach(d.insights) { i in
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("\(i.icon) \(i.title)").font(.caption).foregroundStyle(.secondary)
-                            Text(i.headline).font(.headline)
-                                .foregroundStyle(i.tone == "warn" ? .orange : (i.tone == "good" ? .brand : .primary))
+                            Text("\(i.icon) \(i.title)").font(.caption).foregroundStyle(Color.brandMuted)
+                            Text(i.headline)
+                                .font(.system(.headline, design: .rounded))
+                                .foregroundStyle(i.tone == "warn" ? Color.fibre : (i.tone == "good" ? Color.brand : .primary))
                             Text(i.text).font(.callout)
                         }
                     }
@@ -477,11 +488,13 @@ struct PatternsView: View {
                 Section("Calories by day of week") {
                     Chart(d.byDow.filter { $0.cals != nil }) { x in
                         BarMark(x: .value("Day", x.dow), y: .value("kcal", x.cals ?? 0))
+                            .foregroundStyle(Color.brand)
                     }
                     .frame(height: 160)
                 }
             } else if error == nil { ProgressView() }
         }
+        .brandedList()
         .navigationTitle("Patterns")
         .task {
             do { data = try await API.call("getPatterns", as: PatternsData.self) }
@@ -505,19 +518,19 @@ struct ForecastSection: View {
                     .foregroundStyle(f.status == "gaining" ? Color.over : Color.brand)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(paceText).font(.headline)
-                    Text("Trend weight over the last \(f.basisDays) days").font(.caption).foregroundStyle(.secondary)
+                    Text(paceText).font(.system(.headline, design: .rounded))
+                    Text("Trend weight over the last \(f.basisDays) days").font(.caption).foregroundStyle(Color.brandMuted)
                 }
             }
             if let g = goal, let iso = f.goalIso {
                 LabeledContent {
-                    Text(Self.date(iso)).bold()
+                    Text(Self.date(iso)).font(.system(.body, design: .rounded).weight(.bold))
                 } label: {
                     Text("Goal \(Units.primary(g))")
                 }
                 if let fast = f.goalIsoFast, let slow = f.goalIsoSlow {
                     Text("Between \(Self.date(fast)) and \(Self.date(slow)) if the pace speeds up or slows down by a quarter.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.brandMuted)
                 }
             }
             if let label = f.nextLabel, let iso = f.nextIso, iso != f.goalIso {
@@ -527,10 +540,10 @@ struct ForecastSection: View {
                 Text(f.status == "gaining"
                      ? "Your trend is going up at the moment, so there's no date for your goal yet."
                      : "Your trend is level at the moment, so there's no date for your goal yet.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.brandMuted)
             }
         } header: {
-            Text("Forecast")
+            Text("Forecast").font(.system(.footnote, design: .rounded).weight(.semibold))
         } footer: {
             Text("Worked out from your trend weight, which smooths out daily water changes. Weight loss usually slows as you get lighter, so later dates are less certain.")
         }
@@ -593,10 +606,10 @@ struct WeightFactorsView: View {
                                     IconLabel(f.title, f.icon, tint: tint(f.diff))
                                     Spacer()
                                     Text(abs(f.diff) < 0.2 ? "little effect" : (f.diff > 0 ? "+" : "−") + Units.amount(abs(f.diff)))
-                                        .font(.subheadline.monospacedDigit().bold())
+                                        .font(.system(.subheadline, design: .rounded).weight(.bold)).monospacedDigit()
                                         .foregroundStyle(tint(f.diff))
                                 }
-                                Text(f.detail).font(.callout).foregroundStyle(.secondary)
+                                Text(f.detail).font(.callout).foregroundStyle(Color.brandMuted)
                             }
                             .padding(.vertical, 2)
                         }
@@ -606,16 +619,17 @@ struct WeightFactorsView: View {
                 }
                 if !d.notEnough.isEmpty {
                     Section("Not enough data yet") {
-                        Text(d.notEnough.joined(separator: ", ")).foregroundStyle(.secondary)
+                        Text(d.notEnough.joined(separator: ", ")).foregroundStyle(Color.brandMuted)
                     }
                 }
-                Section { Text(d.note).font(.footnote).foregroundStyle(.secondary) }
+                Section { Text(d.note).font(.footnote).foregroundStyle(Color.brandMuted) }
             } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(Color.over)
             } else {
                 ProgressView()
             }
         }
+        .brandedList()
         .navigationTitle("What affects your weight")
         .task {
             do { data = try await API.call("weightFactors", as: WeightFactors.self) }

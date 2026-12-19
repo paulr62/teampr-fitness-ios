@@ -158,11 +158,17 @@ struct OnboardingView: View {
         List {
             Section {
                 VStack(spacing: 14) {
-                    Image("Logo").resizable().scaledToFit().frame(width: 160, height: 160)
+                    Image("Logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 148, height: 148)
+                        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+                        .shadow(color: .brandShadow, radius: 14, x: 0, y: 6)
                     (Text("PR ").foregroundStyle(.primary) + Text("Weight and Fitness").foregroundStyle(.brand))
-                        .font(.title2.weight(.heavy).italic())
+                        .font(.system(.title2, design: .rounded).weight(.heavy))
                     Text("Track food, weight, activity and progress.")
-                        .multilineTextAlignment(.center).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(Color.brandMuted)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical)
                 .listRowBackground(Color.clear)
@@ -171,8 +177,9 @@ struct OnboardingView: View {
                 Section {
                     Button { API.mode = .phone; onFinished() } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("Carry on with the data on this phone", systemImage: "arrow.uturn.forward").font(.headline)
-                            Text("Everything you logged before is still here.").font(.callout).foregroundStyle(.secondary)
+                            Label("Carry on with the data on this phone", systemImage: "arrow.uturn.forward")
+                                .font(.system(.headline, design: .rounded))
+                            Text("Everything you logged before is still here.").font(.callout).foregroundStyle(Color.brandMuted)
                         }
                     }
                 }
@@ -180,15 +187,15 @@ struct OnboardingView: View {
             Section {
                 Button { step = 1 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Label("Start", systemImage: "iphone").font(.headline)
-                        Text("Your data stays on this iPhone. Best for most people.").font(.callout).foregroundStyle(.secondary)
+                        Label("Start", systemImage: "iphone").font(.system(.headline, design: .rounded))
+                        Text("Your data stays on this iPhone. Best for most people.").font(.callout).foregroundStyle(Color.brandMuted)
                     }
                 }
                 if AppPrefs.sheetModeAvailable {
                     Button { API.mode = .sheet; step = 9 } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("Use my Google Sheet", systemImage: "tablecells").font(.headline)
-                            Text("For people who already run the Apps Script version.").font(.callout).foregroundStyle(.secondary)
+                            Label("Use my Google Sheet", systemImage: "tablecells").font(.system(.headline, design: .rounded))
+                            Text("For people who already run the Apps Script version.").font(.callout).foregroundStyle(Color.brandMuted)
                         }
                     }
                 }
@@ -211,12 +218,14 @@ struct OnboardingView: View {
                 Text("Adds Mounjaro under More: doses, side effects, pen costs and a report for your doctor. You can turn it on or off later in Settings.")
             }
             Section {
-                if let error { Text(error).foregroundStyle(.orange) }
+                if let error { Text(error).foregroundStyle(Color.fibre) }
                 Button(busy ? "Setting up…" : "Continue") { create() }
-                    .frame(maxWidth: .infinity).bold()
+                    .frame(maxWidth: .infinity)
+                    .font(.system(.body, design: .rounded).weight(.bold))
                     .disabled(busy)
             }
         }
+        .brandedList()
         .navigationTitle("Your details")
         .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { step = 0 } } }
         .onChange(of: draft.plan.plan) { _, p in if p == "glp1" { draft.mounjaro = true } }
@@ -273,9 +282,11 @@ struct ProfileEditView: View {
             ProfileFields(d: $draft)
             Section {
                 if let status { Text(status).font(.callout) }
-                Button("Save") { save() }.bold()
+                Button("Save") { save() }
+                    .font(.system(.body, design: .rounded).weight(.bold))
             }
         }
+        .brandedList()
         .navigationTitle("Your details")
         .task { if !loaded { await load() } }
     }

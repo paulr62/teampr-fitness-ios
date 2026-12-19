@@ -110,6 +110,7 @@ struct SettingsView: View {
                 Text(API.mode == .phone ? "Back up regularly from More > Data on this phone, so you can restore if you lose or replace your iPhone." : "")
             }
         }
+        .brandedList()
         .confirmationDialog("Change where data is kept?", isPresented: $confirmSwitch, titleVisibility: .visible) {
             Button("Change") { API.mode = nil; onboarded = false }
         } message: {
@@ -196,6 +197,7 @@ struct MoreView: View {
                 Button { sheet = .lab } label: { IconLabel("Scale lab", "waveform.path.ecg") }
                 }
             }
+            .brandedList()
             .navigationTitle("More")
             .sheet(item: $sheet) { s in
                 switch s {

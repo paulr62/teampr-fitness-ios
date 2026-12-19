@@ -3,13 +3,13 @@ import UIKit
 
 private func dynamicColor(light: UInt32, dark: UInt32) -> Color {
     Color(UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(
-                red: CGFloat((hex >> 16) & 0xFF) / 255,
-                green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255,
-                alpha: 1
-            )
+        let hex = traits.userInterfaceStyle == .dark ? dark : light
+        return UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
     })
 }
 
@@ -24,6 +24,7 @@ private func dynamicUIColor(light: UInt32, dark: UInt32) -> UIColor {
         )
     }
 }
+
 /// The app's warm and friendly palette. One warm accent (terracotta coral) plus
 /// distinct, softened colours per measure, adapting to both light and dark mode.
 extension ShapeStyle where Self == Color {
@@ -47,13 +48,13 @@ extension ShapeStyle where Self == Color {
     /// Soft warm shadow for cards (subtle in light mode, clear in dark mode).
     static var brandShadow: Color {
         Color(UIColor { traits in
-                traits.userInterfaceStyle == .dark
-                    ? UIColor(white: 0, alpha: 0.25)
-                    : UIColor(red: 0x5A / 255, green: 0x42 / 255, blue: 0x30 / 255, alpha: 0.06)
+            traits.userInterfaceStyle == .dark
+                ? UIColor(white: 0, alpha: 0.25)
+                : UIColor(red: 0x5A / 255, green: 0x42 / 255, blue: 0x30 / 255, alpha: 0.06)
         })
+    }
 }
 
-}
 /// A list row icon on a soft tinted tile, with rounded corners.
 struct IconLabel: View {
     let title: String
@@ -80,11 +81,11 @@ struct IconLabel: View {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(colour)
-                    .frame(width: 34, height: 34)
-                    .background(colour.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
+                .frame(width: 34, height: 34)
+                .background(colour.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            Text(title)
+                .font(.body)
+                .foregroundStyle(.primary)
         }
     }
 }
@@ -96,7 +97,7 @@ struct CardStyle: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
+            .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(Color.brandCard)
                     .shadow(color: .brandShadow, radius: 10, x: 0, y: 4)
@@ -111,25 +112,25 @@ extension View {
 enum Brand {
     static let name = "PR Weight and Fitness"
 
-/// Adaptive warm navigation and tab bars with rounded titles, applied once at launch.
+    /// Adaptive warm navigation and tab bars with rounded titles, applied once at launch.
     static func applyAppearance() {
+        let bg = dynamicUIColor(light: 0xFAF6F0, dark: 0x171412)
+        let bar = dynamicUIColor(light: 0xFFFFFF, dark: 0x1F1B18)
+        let accent = dynamicUIColor(light: 0xD46B4C, dark: 0xE88B6E)
+        let muted = dynamicUIColor(light: 0x7D7268, dark: 0xB5A99D)
+        let hairline = dynamicUIColor(light: 0xEAE1D6, dark: 0x38312B)
 
-let bg = dynamicUIColor(light: 0xFAF6F0, dark: 0x171412)
-let bar = dynamicUIColor(light: 0xFFFFFF, dark: 0x1F1B18)
-let accent = dynamicUIColor(light: 0xD46B4C, dark: 0xE88B6E)
-let muted = dynamicUIColor(light: 0x7D7268, dark: 0xB5A99D)
-let hairline = dynamicUIColor(light: 0xEAE1D6, dark: 0x38312B)
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = bg
         nav.shadowColor = .clear
         nav.titleTextAttributes = [
-                .foregroundColor: UIColor.label,
-                .font: UIFont.rounded(size: 18, weight: .semibold)
+            .foregroundColor: UIColor.label,
+            .font: UIFont.rounded(size: 18, weight: .semibold)
         ]
         nav.largeTitleTextAttributes = [
-                .foregroundColor: UIColor.label,
-                .font: UIFont.rounded(size: 32, weight: .bold)
+            .foregroundColor: UIColor.label,
+            .font: UIFont.rounded(size: 32, weight: .bold)
         ]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
@@ -142,17 +143,18 @@ let hairline = dynamicUIColor(light: 0xEAE1D6, dark: 0x38312B)
         for item in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
             item.selected.iconColor = accent
             item.selected.titleTextAttributes = [
-                    .foregroundColor: accent,
-                    .font: UIFont.rounded(size: 10, weight: .semibold)
+                .foregroundColor: accent,
+                .font: UIFont.rounded(size: 10, weight: .semibold)
             ]
             item.normal.iconColor = muted
             item.normal.titleTextAttributes = [
-                    .foregroundColor: muted,
-                    .font: UIFont.rounded(size: 10, weight: .medium)
+                .foregroundColor: muted,
+                .font: UIFont.rounded(size: 10, weight: .medium)
             ]
         }
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
+
         UITableViewCell.appearance().backgroundColor = dynamicUIColor(light: 0xFFFFFF, dark: 0x241F1B)
     }
 }
@@ -198,6 +200,6 @@ struct BrandHeader: View {
             Spacer()
         }
         .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+        .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
     }
 }

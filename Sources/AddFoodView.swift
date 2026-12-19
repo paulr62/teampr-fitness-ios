@@ -73,7 +73,7 @@ struct AddFoodView: View {
                     if !isToday {
                         Label("Not today: this will go in \(day.formatted(.dateTime.weekday(.wide).day().month(.wide))).",
                               systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange).font(.callout)
+                            .foregroundStyle(Color.fibre).font(.callout)
                     }
                     Picker("Meal", selection: $meal) { ForEach(FoodRules.meals, id: \.self) { Text($0) } }
                     Picker("Add by", selection: $mode) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) } }
@@ -95,11 +95,13 @@ struct AddFoodView: View {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(it.name).foregroundStyle(.primary)
-                                        Text(amountText(it)).font(.caption).foregroundStyle(.secondary)
+                                        Text(amountText(it)).font(.caption).foregroundStyle(Color.brandMuted)
                                     }
                                     Spacer()
-                                    Text("\(Int(it.cals)) kcal").foregroundStyle(.secondary)
-                                    Image(systemName: "plus.circle").foregroundStyle(.tint)
+                                    Text("\(Int(it.cals)) kcal")
+                                        .font(.system(.subheadline, design: .rounded).weight(.medium))
+                                        .foregroundStyle(Color.brandMuted)
+                                    Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
                                 }
                             }
                         }
@@ -119,11 +121,12 @@ struct AddFoodView: View {
                 }
 
                 if busy { Section { HStack { ProgressView(); Text("Working…") } } }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
-                if let notes, !notes.isEmpty { Section { Text(notes).font(.caption).foregroundStyle(.secondary) } }
+                if let error { Section { Text(error).foregroundStyle(Color.over) } }
+                if let notes, !notes.isEmpty { Section { Text(notes).font(.caption).foregroundStyle(Color.brandMuted) } }
 
                 if !basket.isEmpty { basketSection }
             }
+            .brandedList()
             .navigationTitle(onPick == nil ? "Add food" : "Add ingredients")
             .task { if recent.isEmpty { await loadRecent() } }
             .navigationBarTitleDisplayMode(.inline)
@@ -183,6 +186,7 @@ struct AddFoodView: View {
             }
             if let photo {
                 Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             TextField(photo == nil ? "Optional note, e.g. turkey mince 5% fat, half the plate"
                                    : "Not right? Tell the AI, e.g. it's turkey mince, 5% fat",
@@ -219,17 +223,19 @@ struct AddFoodView: View {
 
     private func listSection(_ items: [FoodItem], empty: String, load: @escaping () async -> Void) -> some View {
         Section {
-            if items.isEmpty { Text(empty).foregroundStyle(.secondary) }
+            if items.isEmpty { Text(empty).foregroundStyle(Color.brandMuted) }
             ForEach(items) { it in
                 Button { add([it]) } label: {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(it.name).foregroundStyle(.primary)
-                            Text(amountText(it)).font(.caption).foregroundStyle(.secondary)
+                            Text(amountText(it)).font(.caption).foregroundStyle(Color.brandMuted)
                         }
                         Spacer()
-                        Text("\(Int(it.cals)) kcal").foregroundStyle(.secondary)
-                        Image(systemName: "plus.circle").foregroundStyle(.tint)
+                        Text("\(Int(it.cals)) kcal")
+                            .font(.system(.subheadline, design: .rounded).weight(.medium))
+                            .foregroundStyle(Color.brandMuted)
+                        Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
                     }
                 }
             }
@@ -245,17 +251,17 @@ struct AddFoodView: View {
                     .onSubmit { searchFoods() }
                 Button("Search") { searchFoods() }.disabled(searchText.count < 2 || busy)
             }
-            if searched && searchResults.isEmpty && !busy { Text("Nothing found. Try fewer words, or the brand name.").foregroundStyle(.secondary) }
+            if searched && searchResults.isEmpty && !busy { Text("Nothing found. Try fewer words, or the brand name.").foregroundStyle(Color.brandMuted) }
             ForEach(searchResults) { it in
                 Button { add([it]) } label: {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(it.name).foregroundStyle(.primary)
-                            Text("\(amountText(it)) · \(Int(it.per.cals)) kcal per 100 g").font(.caption).foregroundStyle(.secondary)
+                            Text("\(amountText(it)) · \(Int(it.per.cals)) kcal per 100 g").font(.caption).foregroundStyle(Color.brandMuted)
                         }
                         Spacer()
                         DensityChip(cals: it.per.cals, pro: it.per.pro, fib: it.per.fib)
-                        Image(systemName: "plus.circle").foregroundStyle(.tint)
+                        Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
                     }
                 }
             }
@@ -280,9 +286,9 @@ struct AddFoodView: View {
             HStack {
                 Text(d.name).foregroundStyle(.primary)
                 Spacer()
-                if let u = d.units { Text(String(format: "%.1f u", u)).font(.caption).foregroundStyle(.secondary) }
-                Text("\(Int(d.cals)) kcal").foregroundStyle(.secondary)
-                Image(systemName: "plus.circle").foregroundStyle(.tint)
+                if let u = d.units { Text(String(format: "%.1f u", u)).font(.caption).foregroundStyle(Color.brandMuted) }
+                Text("\(Int(d.cals)) kcal").foregroundStyle(Color.brandMuted)
+                Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
             }
         }
     }
@@ -314,8 +320,8 @@ struct AddFoodView: View {
             ForEach($basket) { $it in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        TextField("Name", text: $it.name).font(.headline)
-                        if it.confidence == "low" { Image(systemName: "questionmark.circle").foregroundStyle(.orange) }
+                        TextField("Name", text: $it.name).font(.system(.headline, design: .rounded))
+                        if it.confidence == "low" { Image(systemName: "questionmark.circle").foregroundStyle(Color.fibre) }
                     }
                     HStack {
                         TextField("Amount", value: $it.qty, format: .number).keyboardType(.decimalPad)
@@ -331,7 +337,7 @@ struct AddFoodView: View {
                         .font(.caption)
                 }
                 .swipeActions {
-                    Button("Favourite") { favourite(it) }.tint(.yellow)
+                    Button("Favourite") { favourite(it) }.tint(.fibre)
                 }
             }
             .onDelete { basket.remove(atOffsets: $0) }

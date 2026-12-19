@@ -26,9 +26,16 @@ struct TourView: View {
                 ForEach(Array(pages.enumerated()), id: \.offset) { i, p in
                     VStack(spacing: 18) {
                         Spacer()
-                        Image(systemName: p.icon).font(.system(size: 64)).foregroundStyle(Color.brand)
-                        Text(p.title).font(.largeTitle.bold())
-                        Text(p.text).font(.title3).multilineTextAlignment(.center).foregroundStyle(.secondary).padding(.horizontal, 28)
+                        Image(systemName: p.icon)
+                            .font(.system(size: 64, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.brand)
+                        Text(p.title)
+                            .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                        Text(p.text)
+                            .font(.title3)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Color.brandMuted)
+                            .padding(.horizontal, 28)
                         Spacer()
                     }
                     .tag(i)
@@ -41,7 +48,9 @@ struct TourView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .padding(.bottom, 12)
-            Button("Skip") { onDone() }.padding(.bottom, 20).foregroundStyle(.secondary)
+            Button("Skip") { onDone() }
+                .padding(.bottom, 20)
+                .foregroundStyle(Color.brandMuted)
         }
         .background(Color.brandBackground.ignoresSafeArea())
     }
@@ -87,17 +96,17 @@ struct WeeklyReviewView: View {
             .listRowBackground(Color.clear)
 
             if busy { HStack { ProgressView(); Text("Reading your week…") } }
-            if let error { Text(error).foregroundStyle(.red) }
+            if let error { Text(error).foregroundStyle(Color.over) }
             if let r = review {
                 if let s = r.stats {
                     Section {
                         Chart(s.days) { d in
                             BarMark(x: .value("Day", Parse.isoDate(d.iso) ?? Date(), unit: .day), y: .value("kcal", d.logged ? d.cals : 0))
-                                .foregroundStyle(d.logged && d.target != nil && d.cals > (d.target ?? 0) + 50 ? Color.orange : Color.brand)
+                                .foregroundStyle(d.logged && d.target != nil && d.cals > (d.target ?? 0) + 50 ? Color.over : Color.brand)
                             if let t = d.target {
                                 RuleMark(xStart: .value("s", Parse.isoDate(d.iso) ?? Date(), unit: .day),
                                          xEnd: .value("e", (Parse.isoDate(d.iso) ?? Date()).addingTimeInterval(86400 * 0.8)),
-                                         y: .value("Target", t)).foregroundStyle(.white.opacity(0.5))
+                                         y: .value("Target", t)).foregroundStyle(Color.brandMuted.opacity(0.6))
                             }
                         }
                         .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
@@ -119,6 +128,7 @@ struct WeeklyReviewView: View {
                 }
             }
         }
+        .brandedList()
         .navigationTitle("Weekly review")
         .task(id: which) { load(force: false) }
     }
@@ -161,7 +171,7 @@ struct PlateauView: View {
                         Text("Not enough weigh-ins yet. Check again after three weeks of weighing in.")
                     } else if p.flat {
                         Label("Your trend has moved \(Units.change(p.change ?? 0)) in three weeks.", systemImage: "pause.circle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.fibre)
                     } else {
                         Label("No plateau: your trend has moved \(Units.change(p.change ?? 0)) in three weeks.", systemImage: "checkmark.circle")
                             .foregroundStyle(Color.brand)
@@ -171,8 +181,8 @@ struct PlateauView: View {
                     Section(p.flat ? "What might be behind it" : "Worth knowing") {
                         ForEach(p.findings, id: \.self) { f in
                             VStack(alignment: .leading, spacing: 4) {
-                                Label(f.title, systemImage: f.icon).font(.headline)
-                                Text(f.detail).font(.callout).foregroundStyle(.secondary)
+                                Label(f.title, systemImage: f.icon).font(.system(.headline, design: .rounded))
+                                Text(f.detail).font(.callout).foregroundStyle(Color.brandMuted)
                             }
                             .padding(.vertical, 2)
                         }
@@ -184,11 +194,12 @@ struct PlateauView: View {
                     }
                 }
             } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(Color.over)
             } else {
                 ProgressView()
             }
         }
+        .brandedList()
         .navigationTitle("Plateau check")
         .task {
             do { p = try await API.call("plateauCheck", as: Plateau.self) }
@@ -206,7 +217,9 @@ struct PlateauBanner: View {
                 Section {
                     NavigationLink { PlateauView() } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("Your trend has stalled", systemImage: "pause.circle").font(.headline).foregroundStyle(.orange)
+                            Label("Your trend has stalled", systemImage: "pause.circle")
+                                .font(.system(.headline, design: .rounded))
+                                .foregroundStyle(Color.fibre)
                             Text("\(Units.change(p.change ?? 0)) in three weeks. Tap to see what might be behind it.").font(.callout)
                         }
                     }
@@ -240,15 +253,16 @@ struct HeartRecoveryView: View {
         List {
             if loaded && hr.isEmpty && hrv.isEmpty {
                 Text("No resting heart rate or HRV yet. These come from an Apple Watch through Apple Health (More > Settings > Apple Health).")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.brandMuted)
             }
             if !hr.isEmpty { HeartCard(title: "Resting heart rate", unit: "bpm", points: hr, lowerIsBetter: true) }
             if !hrv.isEmpty { HeartCard(title: "Heart rate variability (HRV)", unit: "ms", points: hrv, lowerIsBetter: false) }
             Section {
                 Text("Your resting heart rate drops and HRV rises as fitness improves. A resting heart rate a few beats above your usual, or HRV well below it, often follows poor sleep, alcohol, illness, stress or a hard training block. Take it easier that day.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.brandMuted)
             } footer: { Text("General information, not medical advice. Speak to your GP about any heart rate you're worried about.") }
         }
+        .brandedList()
         .navigationTitle("Heart and recovery")
         .task { await load() }
     }
@@ -283,9 +297,9 @@ struct HeartCard: View {
         let diff = recent - usual
         let worse: Bool = lowerIsBetter ? diff >= 3 : diff <= -usual * 0.12
         let better: Bool = lowerIsBetter ? diff <= -2 : diff >= usual * 0.08
-        if worse { return ("Higher strain than usual: prioritise sleep and an easier day.", .orange) }
+        if worse { return ("Higher strain than usual: prioritise sleep and an easier day.", .fibre) }
         if better { return ("Better than usual: your recovery is looking good.", Color.brand) }
-        return ("About your usual.", .secondary)
+        return ("About your usual.", .brandMuted)
     }
 
     var body: some View {
@@ -323,7 +337,7 @@ struct MjPatternsView: View {
         List {
             if let p {
                 if p.byDay.allSatisfy({ $0.n == 0 }) {
-                    Text("Log a few weeks of doses and food to see patterns.").foregroundStyle(.secondary)
+                    Text("Log a few weeks of doses and food to see patterns.").foregroundStyle(Color.brandMuted)
                 } else {
                     Section {
                         Chart(p.byDay.filter { $0.cals != nil }) { d in
@@ -342,24 +356,25 @@ struct MjPatternsView: View {
                 Section {
                     if p.foods.isEmpty {
                         Text((p.sideEffectDays ?? 0) == 0 ? "No side effects logged yet." : "No food stands out yet. Patterns need a few side-effect days to show.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.brandMuted)
                     }
                     ForEach(p.foods, id: \.self) { f in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(f.food).font(.headline)
+                            Text(f.food).font(.system(.headline, design: .rounded))
                             Text("Eaten the day of or before \(f.times) side-effect day\(f.times == 1 ? "" : "s")\(f.symptom.map { ", mostly \($0.lowercased())" } ?? "")\(f.lift.map { String(format: " · %.1f× more often than usual", $0) } ?? "").")
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(.callout).foregroundStyle(Color.brandMuted)
                         }
                     }
                 } header: { Text("Foods before side effects") } footer: {
                     Text("A pattern, not proof. Fatty, fried and large meals are common triggers. Talk to your prescriber about side effects.")
                 }
             } else if let error {
-                Text(error).foregroundStyle(.red)
+                Text(error).foregroundStyle(Color.over)
             } else {
                 ProgressView()
             }
         }
+        .brandedList()
         .navigationTitle("Patterns")
         .task {
             do { p = try await API.call("mjPatterns", as: MjPatterns.self) }

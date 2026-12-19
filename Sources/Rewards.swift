@@ -16,34 +16,43 @@ struct RewardsSection: View {
     var body: some View {
         Section {
             let _ = { UserDefaults.standard.set(a.weekScore, forKey: "weekScore"); UserDefaults.standard.set(a.weekMax, forKey: "weekMax") }()
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(a.weekScore)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(Color.brand)
-                Text("of \(a.weekMax) goals hit in the last 7 days").foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(a.weekScore)")
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.brand)
+                Text("of \(a.weekMax) goals hit in the last 7 days")
+                    .foregroundStyle(Color.brandMuted)
             }
-            Grid(horizontalSpacing: 6, verticalSpacing: 8) {
+            Grid(horizontalSpacing: 6, verticalSpacing: 10) {
                 GridRow {
                     Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                     ForEach(a.week) { d in
-                        Text(dayLetter(d.iso)).font(.caption2).foregroundStyle(.secondary)
+                        Text(dayLetter(d.iso))
+                            .font(.system(.caption2, design: .rounded).weight(.semibold))
+                            .foregroundStyle(Color.brandMuted)
                     }
                 }
                 ForEach(Self.goals, id: \.key) { g in
                     GridRow {
-                        Image(systemName: g.icon).foregroundStyle(.secondary).frame(width: 24)
+                        Image(systemName: g.icon)
+                            .foregroundStyle(Color.brandMuted)
+                            .frame(width: 24)
                         ForEach(a.week) { d in
                             Circle()
-                                .fill(d.hit(g.key) ? Color.brand : Color.secondary.opacity(0.18))
+                                .fill(d.hit(g.key) ? Color.brand : Color.brandLine)
                                 .frame(width: 18, height: 18)
                         }
                     }
                 }
             }
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
             NavigationLink {
                 BadgesView(badges: a.badges)
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Badges · \(a.earned) of \(a.badges.count)").font(.subheadline.weight(.semibold))
+                    Text("Badges · \(a.earned) of \(a.badges.count)")
+                        .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     HStack(spacing: 10) {
                         ForEach(Array(a.badges.sorted { $0.earned && !$1.earned }.prefix(5))) { b in BadgeMedal(badge: b, size: 44) }
                     }
@@ -52,6 +61,7 @@ struct RewardsSection: View {
             }
         } header: {
             Text("This week")
+                .font(.system(.footnote, design: .rounded).weight(.semibold))
         } footer: {
             Text("Rows: calories on target, protein, fibre, steps, water, workout. Protein and fibre count when you reach 90% of the target, on days with at least 800 kcal logged.")
         }
@@ -65,21 +75,30 @@ struct RewardsSection: View {
 
 struct BadgesView: View {
     let badges: [ProgressData.Achievements.Badge]
-    private let cols = [GridItem(.adaptive(minimum: 100), spacing: 12)]
+    private let cols = [GridItem(.adaptive(minimum: 100), spacing: 14)]
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: cols, spacing: 12) {
+            LazyVGrid(columns: cols, spacing: 14) {
                 ForEach(badges.sorted { $0.earned && !$1.earned }) { b in
-                    VStack(spacing: 6) {
+                    VStack(spacing: 8) {
                         BadgeMedal(badge: b, size: 60)
-                        Text(b.title).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+                        Text(b.title)
+                            .font(.system(.caption, design: .rounded).weight(.semibold))
+                            .multilineTextAlignment(.center)
                             .foregroundStyle(b.earned ? Color.primary : Color.brandMuted)
-                        Text(b.detail).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text(b.detail)
+                            .font(.caption2)
+                            .foregroundStyle(Color.brandMuted)
+                            .multilineTextAlignment(.center)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 130)
-                    .padding(8)
-                    .background(Color.brandCard, in: RoundedRectangle(cornerRadius: 14))
+                    .frame(maxWidth: .infinity, minHeight: 138)
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(Color.brandCard)
+                            .shadow(color: .brandShadow, radius: 8, x: 0, y: 3)
+                    )
                 }
             }
             .padding()
@@ -89,7 +108,7 @@ struct BadgesView: View {
     }
 }
 
-/// A badge as a line icon in a ring: sage when earned, grey when not.
+/// A badge as a line icon in a ring: terracotta when earned, soft sand when not.
 struct BadgeMedal: View {
     let badge: ProgressData.Achievements.Badge
     var size: CGFloat = 56
@@ -120,12 +139,12 @@ struct BadgeMedal: View {
     }
 
     var body: some View {
-        let tint: Color = badge.earned ? .brand : Color(white: 0.3)
+        let tint: Color = badge.earned ? .brand : Color.brandMuted.opacity(0.6)
         Image(systemName: Self.symbol(badge.id))
-            .font(.system(size: size * 0.38, weight: .semibold))
+            .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background((badge.earned ? Color.brand.opacity(0.12) : Color.brandCard), in: Circle())
+            .background(badge.earned ? Color.brand.opacity(0.14) : Color.brandBackground, in: Circle())
             .overlay(Circle().stroke(badge.earned ? Color.brand : Color.brandLine, lineWidth: 2))
             .accessibilityLabel("\(badge.title)\(badge.earned ? ", earned" : ", not yet")")
     }
