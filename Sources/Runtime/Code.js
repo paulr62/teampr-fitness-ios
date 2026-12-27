@@ -698,7 +698,8 @@ function apiCall_(p) {
 function createApiToken() {
   var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   PropertiesService.getScriptProperties().setProperty('API_TOKEN', token);
-  console.log('Team PR app API token: ' + token);
+  // Not written to the log (logs are kept by Google). Copy it from Project Settings > Script properties.
+  console.log('New API token saved as the API_TOKEN script property (ends ...' + token.slice(-4) + ').');
   return token;
 }
 

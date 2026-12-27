@@ -138,7 +138,11 @@ private enum Host {
         let host = JSValue(newObjectIn: ctx)!
         func set(_ name: String, _ block: Any) { host.setObject(block, forKeyedSubscript: name as NSString) }
 
-        let log: @convention(block) (String) -> Void = { print("[js] \($0)") }
+        let log: @convention(block) (String) -> Void = { text in
+            #if DEBUG
+            print("[js] \(text)")
+            #endif
+        }
         set("log", log)
 
         let load: @convention(block) () -> String? = {
@@ -178,12 +182,18 @@ private enum Host {
 
         let getProp: @convention(block) (String) -> String = { key in
             if key == "GEMINI_API_KEY" { return Gemini.key }
+            if isSecretProperty(key) { return Keychain.get("jsprop." + key) ?? "" }
             return UserDefaults.standard.string(forKey: "jsprop." + key) ?? ""
         }
         set("getProp", getProp)
 
         let setProp: @convention(block) (String, String) -> Void = { key, value in
             if key == "GEMINI_API_KEY" { Gemini.key = value; return }
+            if isSecretProperty(key) {
+                Keychain.set("jsprop." + key, value)
+                UserDefaults.standard.removeObject(forKey: "jsprop." + key)
+                return
+            }
             if value.isEmpty { UserDefaults.standard.removeObject(forKey: "jsprop." + key) }
             else { UserDefaults.standard.set(value, forKey: "jsprop." + key) }
         }
@@ -215,12 +225,20 @@ private enum Host {
         return f
     }
 
+    /// The only places the phone's copy of Code.gs may connect to, over HTTPS:
+    /// Google's Gemini service and Open Food Facts.
+    static func isAllowedAddress(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
+        return host == "generativelanguage.googleapis.com" || host == "openfoodfacts.org" || host.hasSuffix(".openfoodfacts.org")
+    }
+
     /// UrlFetchApp.fetch, done synchronously because Code.gs expects it to be.
     private static func fetchSync(_ urlString: String, _ optsJSON: String) -> String {
         func out(_ o: [String: Any]) -> String {
             String(data: (try? JSONSerialization.data(withJSONObject: o)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
         }
         guard let url = URL(string: urlString) else { return out(["error": "Bad address: \(urlString)"]) }
+        guard isAllowedAddress(url) else { return out(["error": "The app doesn't connect to \(url.host ?? urlString)."]) }
         let opts = ((try? JSONSerialization.jsonObject(with: Data(optsJSON.utf8))) as? [String: Any]) ?? [:]
         var req = URLRequest(url: url)
         req.timeoutInterval = 90
@@ -268,4 +286,11 @@ private enum Host {
         if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
         return fileURL.absoluteString
     }
+}
+
+
+/// Script properties that hold secrets (tokens, keys) live in the keychain, not UserDefaults.
+func isSecretProperty(_ key: String) -> Bool {
+    let k = key.uppercased()
+    return k.contains("TOKEN") || k.hasSuffix("_KEY") || k.contains("SECRET") || k.contains("PASSWORD")
 }

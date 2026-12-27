@@ -366,7 +366,9 @@ enum ScaleStore {
                 }
             }
         } catch {
+            #if DEBUG
             print("Couldn't save the weigh-in: \(error)")
+            #endif
         }
         return result
     }

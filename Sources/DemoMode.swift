@@ -1,5 +1,7 @@
 import Foundation
 
+#if DEBUG
+
 /// Sample data for simulator screenshots, used only when the app is launched with the
 /// `-PRDemo` argument (the build service does this). Never runs for a normal launch.
 enum DemoMode {
@@ -57,3 +59,12 @@ enum DemoMode {
         }
     }
 }
+
+#else
+/// Release and TestFlight builds: the screenshot demo mode isn't included.
+enum DemoMode {
+    static var isOn: Bool { false }
+    @MainActor static func prepare() {}
+    @MainActor static func seedIfNeeded() async {}
+}
+#endif

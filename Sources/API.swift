@@ -118,24 +118,87 @@ enum API {
     }
 }
 
+/// Small secrets (the Gemini key, a Sheet API token) in the iPhone's keychain.
+///
+/// Items are readable after the first unlock (so background syncs work) and deliberately not
+/// "this device only": they come back when the phone is restored from its backup.
+/// Every keychain result is checked; a value is never deleted before its replacement is stored.
 enum Keychain {
-    static func get(_ key: String) -> String? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+    private static let service = "uk.teampr.fitness"
+
+    private static func identity(_ key: String, service: String? = Keychain.service) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrAccount as String: key,
-                                kSecReturnData as String: true,
-                                kSecMatchLimit as String: kSecMatchLimitOne]
+                                kSecAttrSynchronizable as String: false]
+        if let service { q[kSecAttrService as String] = service }
+        return q
+    }
+
+    private static func read(_ q: [String: Any]) -> (OSStatus, String?) {
+        var query = q
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        guard status == errSecSuccess, let d = out as? Data else { return (status, nil) }
+        return (status, String(data: d, encoding: .utf8))
+    }
+
+    static func get(_ key: String) -> String? {
+        let (status, value) = read(identity(key))
+        switch status {
+        case errSecSuccess:
+            return value
+        case errSecItemNotFound:
+            // Items saved by earlier versions had no service: move them across once.
+            let (legacyStatus, legacy) = read(identity(key, service: nil))
+            guard legacyStatus == errSecSuccess, let legacy else { return nil }
+            if (try? store(key, legacy)) != nil {
+                // Only the old item, whose service is empty; the new one is untouched.
+                let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                        kSecAttrAccount as String: key,
+                                        kSecAttrService as String: ""]
+                _ = SecItemDelete(q as CFDictionary)
+            }
+            return legacy
+        default:
+            // errSecInteractionNotAllowed (phone locked since restart) and others: not "missing".
+            return nil
+        }
     }
 
     static func set(_ key: String, _ value: String) {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: key]
-        SecItemDelete(q as CFDictionary)
-        var add = q
+        do {
+            if value.isEmpty { try remove(key) } else { try store(key, value) }
+        } catch {
+            #if DEBUG
+            print("Keychain write failed for \(key): \(error)")
+            #endif
+        }
+    }
+
+    struct Failure: Error { let status: OSStatus }
+
+    /// Add, or update in place if it already exists.
+    private static func store(_ key: String, _ value: String) throws {
+        let id = identity(key)
+        var add = id
         add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        switch SecItemAdd(add as CFDictionary, nil) {
+        case errSecSuccess:
+            return
+        case errSecDuplicateItem:
+            let status = SecItemUpdate(id as CFDictionary, [kSecValueData as String: Data(value.utf8)] as CFDictionary)
+            guard status == errSecSuccess else { throw Failure(status: status) }
+        case let status:
+            throw Failure(status: status)
+        }
+    }
+
+    private static func remove(_ key: String) throws {
+        let status = SecItemDelete(identity(key) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }
     }
 }
 

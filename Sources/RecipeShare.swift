@@ -25,6 +25,9 @@ struct SharedRecipe: Codable {
     static func read(_ url: URL) throws -> SharedRecipe {
         let ok = url.startAccessingSecurityScopedResource()
         defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        // A recipe is a few kilobytes; refuse anything large before reading it.
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        guard size <= 1_000_000 else { throw APIError.unreadable("That file is too large to be a recipe.") }
         let r = try JSONDecoder().decode(SharedRecipe.self, from: Data(contentsOf: url))
         guard !r.items.isEmpty else { throw APIError.unreadable("That recipe file has no ingredients.") }
         return r

@@ -289,7 +289,9 @@ final class HealthSync: ObservableObject {
                                             quantity: HKQuantity(unit: .percent(), doubleValue: bf / 100), start: date, end: date))
         }
         store.save(samples) { _, error in
+            #if DEBUG
             if let error { print("Couldn't save to Apple Health: \(error)") }
+            #endif
         }
     }
 }
