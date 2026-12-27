@@ -40,9 +40,12 @@ enum API {
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: urlKey) }
     }
 
+    /// Cached in memory (it's read on every request and from view bodies). Safe from any thread.
+    private static let tokenCache = Keychain.Cached(tokenKey)
+
     static var token: String {
-        get { Keychain.get(tokenKey) ?? "" }
-        set { Keychain.set(tokenKey, newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        get { tokenCache.value }
+        set { tokenCache.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
     static var isConfigured: Bool {
@@ -144,15 +147,21 @@ enum Keychain {
         return (status, String(data: d, encoding: .utf8))
     }
 
+    /// Blocks on the keychain: call off the main thread, or go through `Cached`.
     static func get(_ key: String) -> String? {
+        lookup(key).value
+    }
+
+    /// `answered` is false when the keychain couldn't be asked, so "no value" mustn't be remembered.
+    private static func lookup(_ key: String) -> (value: String?, answered: Bool) {
         let (status, value) = read(identity(key))
         switch status {
         case errSecSuccess:
-            return value
+            return (value, true)
         case errSecItemNotFound:
             // Items saved by earlier versions had no service: move them across once.
             let (legacyStatus, legacy) = read(identity(key, service: nil))
-            guard legacyStatus == errSecSuccess, let legacy else { return nil }
+            guard legacyStatus == errSecSuccess, let legacy else { return (nil, legacyStatus == errSecItemNotFound) }
             if (try? store(key, legacy)) != nil {
                 // Only the old item, whose service is empty; the new one is untouched.
                 let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
@@ -160,20 +169,79 @@ enum Keychain {
                                         kSecAttrService as String: ""]
                 _ = SecItemDelete(q as CFDictionary)
             }
-            return legacy
+            return (legacy, true)
         default:
             // errSecInteractionNotAllowed (phone locked since restart) and others: not "missing".
-            return nil
+            return (nil, false)
         }
     }
 
-    static func set(_ key: String, _ value: String) {
+    /// Blocks on the keychain. Returns false if the write failed.
+    @discardableResult
+    static func set(_ key: String, _ value: String) -> Bool {
         do {
             if value.isEmpty { try remove(key) } else { try store(key, value) }
+            return true
         } catch {
             #if DEBUG
             print("Keychain write failed for \(key): \(error)")
             #endif
+            return false
+        }
+    }
+
+    /// One keychain item with an in-memory copy, so repeated reads don't touch the keychain.
+    ///
+    /// Thread safety: `stored` and `writes` are only touched while holding `lock`. All keychain
+    /// work for the item runs on one serial queue, so writes reach the keychain in the order they
+    /// were made and a load can't overtake them. The lock is never held while waiting on the queue.
+    /// Every write to the item must go through this object, or the copy goes stale.
+    final class Cached: @unchecked Sendable {
+        private let key: String
+        private let queue: DispatchQueue
+        private let lock = NSLock()
+        /// nil until loaded. An empty string means there is no item.
+        private var stored: String?
+        private var writes = 0
+
+        init(_ key: String) {
+            self.key = key
+            self.queue = DispatchQueue(label: "uk.teampr.fitness.keychain." + key, qos: .userInitiated)
+        }
+
+        /// From memory once loaded. The first read waits for the keychain.
+        var value: String {
+            if let known = current() { return known }
+            let found = queue.sync { Keychain.lookup(key) }
+            lock.lock()
+            defer { lock.unlock() }
+            // A write made while we were loading is newer than what we read.
+            if let stored { return stored }
+            let loaded = found.value ?? ""
+            if found.answered { stored = loaded }
+            return loaded
+        }
+
+        /// Updates the copy at once and saves to the keychain in the background.
+        func set(_ newValue: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            stored = newValue
+            writes += 1
+            let generation = writes
+            queue.async { [self] in
+                if Keychain.set(key, newValue) { return }
+                // Not saved: forget the copy (unless there's a newer write) and read it again.
+                lock.lock()
+                defer { lock.unlock() }
+                if writes == generation { stored = nil }
+            }
+        }
+
+        private func current() -> String? {
+            lock.lock()
+            defer { lock.unlock() }
+            return stored
         }
     }
 

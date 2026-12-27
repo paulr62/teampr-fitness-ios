@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 
 /// A scale reading taken alongside an INSMART body fat value, used to calibrate the formula.
 @Model final class CalibrationPair {
@@ -173,5 +174,277 @@ enum BodyFat {
             }
         }
         return (0..<3).map { m[$0][3] / m[$0][$0] }
+    }
+}
+
+// MARK: - BMR and body water, standard or matched to INSMART
+
+/// How BMR and body water are worked out on the Weigh in screen.
+enum CompositionStyle: String {
+    case standard, insmart
+    static let key = "compositionStyle"
+}
+
+/// One set of figures INSMART showed, typed in by the person.
+struct CompositionReading: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var iso: String
+    var weightKg: Double
+    var leanKg: Double
+    var insmartBMR: Double
+    var insmartWaterPct: Double
+}
+
+/// Scales the standard BMR and body water estimates to agree with INSMART's figures,
+/// using the average ratio over the saved readings.
+struct CompositionCalibration {
+    static let key = "compositionReadings"
+    static let limit = 10
+
+    let readings: [CompositionReading]
+
+    /// `data` is what's stored under `key`. Empty means nothing has been saved yet.
+    init(data: Data) {
+        if data.isEmpty {
+            readings = Self.seed
+        } else {
+            readings = (try? JSONDecoder().decode([CompositionReading].self, from: data)) ?? []
+        }
+    }
+
+    static func encode(_ list: [CompositionReading]) -> Data {
+        (try? JSONEncoder().encode(list)) ?? Data()
+    }
+
+    /// Katch-McArdle, kcal a day.
+    static func standardBMR(leanKg: Double) -> Double { 370 + 21.6 * leanKg }
+
+    /// Body water as a percentage of weight, taking water as 73% of lean mass.
+    static func standardWaterPct(leanKg: Double, weightKg: Double) -> Double { 73 * leanKg / weightKg }
+
+    /// 1 when there are no readings, which leaves the standard estimate as it is.
+    var bmrRatio: Double {
+        Self.mean(readings.map { $0.insmartBMR / Self.standardBMR(leanKg: $0.leanKg) })
+    }
+
+    var waterRatio: Double {
+        Self.mean(readings.map { $0.insmartWaterPct / Self.standardWaterPct(leanKg: $0.leanKg, weightKg: $0.weightKg) })
+    }
+
+    private static func mean(_ values: [Double]) -> Double {
+        values.isEmpty ? 1 : values.reduce(0, +) / Double(values.count)
+    }
+
+    /// Paul's reading, so only for the original Google Sheet install (as in `BodyFat.seedIfNeeded`).
+    private static var seed: [CompositionReading] {
+        guard API.mode == .sheet else { return [] }
+        // A fixed id, so the row keeps its identity until the list is first saved.
+        let id = UUID(uuidString: "00000000-0000-0000-0000-000020261211") ?? UUID()
+        return [CompositionReading(id: id, iso: "2026-12-11", weightKg: 96.65, leanKg: 73.2, insmartBMR: 1767, insmartWaterPct: 49)]
+    }
+}
+
+/// The "Body composition" section of the Weigh in screen.
+struct BodyCompositionSection: View {
+    let result: BodyFatResult
+    let heightM: Double
+    @AppStorage(CompositionStyle.key) private var style = CompositionStyle.standard
+    @AppStorage(CompositionCalibration.key) private var readingsData = Data()
+
+    private var weightKg: Double { (result.fatLbs + result.leanLbs) / 2.20462 }
+    private var leanKg: Double { result.leanLbs / 2.20462 }
+    private var calibration: CompositionCalibration { CompositionCalibration(data: readingsData) }
+
+    private var bmr: Double {
+        let standard = CompositionCalibration.standardBMR(leanKg: leanKg)
+        return style == .insmart ? standard * calibration.bmrRatio : standard
+    }
+
+    private var water: String {
+        let ratio = style == .insmart ? calibration.waterRatio : 1
+        let litres = leanKg * 0.73 * ratio
+        let percent = CompositionCalibration.standardWaterPct(leanKg: leanKg, weightKg: weightKg) * ratio
+        return String(format: "%.1f L · %.0f%% of weight", litres, percent)
+    }
+
+    var body: some View {
+        Section {
+            headline
+            WeightRow(label: "Fat mass", lbs: result.fatLbs)
+            WeightRow(label: "Lean mass (everything that isn't fat)", lbs: result.leanLbs)
+            LabeledContent("Body water (estimate)", value: water)
+            Picker("BMR and body water", selection: $style) {
+                Text("Standard").tag(CompositionStyle.standard)
+                Text("Match INSMART").tag(CompositionStyle.insmart)
+            }
+            NavigationLink { CompositionReadingsView() } label: {
+                IconLabel("INSMART readings", "list.number")
+            }
+        } header: {
+            Text("Body composition").font(.system(.footnote, design: .rounded).weight(.semibold))
+        } footer: {
+            Text(explanation)
+        }
+    }
+
+    private var headline: some View {
+        HStack {
+            stat(String(format: "%.1f%%", result.percent), "Body fat", .brand)
+            stat(String(format: "%.1f", heightM > 0 ? weightKg / (heightM * heightM) : 0), "BMI", Color.protein)
+            stat("\(Int(bmr.rounded()).formatted())", "BMR kcal", Color.fibre)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var explanation: String {
+        let shared = "Body fat from the app's calibrated formula. BMI from your weight and height. BMR is the calories your body uses at rest."
+        let count = calibration.readings.count
+        let method: String
+        if style == .standard {
+            method = "Showing Standard: BMR from lean mass (Katch–McArdle formula) and body water as about 73% of lean mass."
+        } else if count == 0 {
+            method = "Match INSMART is on, but there are no INSMART readings yet, so these are the standard figures. Add one under INSMART readings."
+        } else {
+            method = "Showing Match INSMART: BMR and body water are adjusted to agree with your \(count) saved INSMART \(count == 1 ? "reading" : "readings")."
+        }
+        return "\(shared) \(method) Both styles are estimates, not medical measurements."
+    }
+
+    private func stat(_ value: String, _ label: String, _ colour: Color) -> some View {
+        VStack(spacing: 3) {
+            Text(value).font(.system(.title3, design: .rounded).weight(.bold)).foregroundStyle(colour)
+            Text(label).font(.caption).foregroundStyle(Color.brandMuted)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Add and remove the INSMART figures used by "Match INSMART".
+struct CompositionReadingsView: View {
+    private enum LeanEntry: Hashable { case leanMass, bodyFat }
+
+    @AppStorage(CompositionCalibration.key) private var readingsData = Data()
+    @State private var date = Date()
+    @State private var inKg = false
+    @State private var weight = ""
+    @State private var leanEntry = LeanEntry.leanMass
+    @State private var lean = ""
+    @State private var bmr = ""
+    @State private var water = ""
+
+    private var readings: [CompositionReading] { CompositionCalibration(data: readingsData).readings }
+    private var unit: String { inKg ? "kg" : "lb" }
+
+    var body: some View {
+        List {
+            savedSection
+            if readings.count < CompositionCalibration.limit {
+                addSection
+            } else {
+                Section {
+                    Text("You have \(CompositionCalibration.limit) readings, the most the app keeps. Delete one to add another.")
+                }
+            }
+        }
+        .brandedList()
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("INSMART readings")
+        .toolbar { EditButton() }
+    }
+
+    private var savedSection: some View {
+        Section {
+            if readings.isEmpty {
+                Text("No readings yet.").foregroundStyle(Color.brandMuted)
+            }
+            ForEach(readings) { reading in
+                row(reading)
+            }
+            .onDelete(perform: delete)
+        } header: {
+            Text("Saved")
+        } footer: {
+            Text("Match INSMART averages these to adjust the app's BMR and body water. Swipe a reading to delete it.")
+        }
+    }
+
+    private var addSection: some View {
+        Section {
+            DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
+            Picker("Weights in", selection: $inKg) {
+                Text("lb").tag(false)
+                Text("kg").tag(true)
+            }
+            field("Weight (\(unit))", text: $weight)
+            Picker("Enter", selection: $leanEntry) {
+                Text("Lean mass").tag(LeanEntry.leanMass)
+                Text("Body fat %").tag(LeanEntry.bodyFat)
+            }
+            field(leanEntry == .leanMass ? "Lean mass (\(unit))" : "Body fat (%)", text: $lean)
+            field("BMR (kcal)", text: $bmr)
+            field("Body water (%)", text: $water)
+            Button("Add reading", action: add)
+                .disabled(draft == nil)
+        } header: {
+            Text("Add a reading")
+        } footer: {
+            Text("Copy the figures INSMART shows for one weigh-in.")
+        }
+    }
+
+    private func row(_ reading: CompositionReading) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(reading.iso)
+            Text(String(format: "%.1f kg, lean %.1f kg", reading.weightKg, reading.leanKg))
+                .font(.caption).foregroundStyle(Color.brandMuted)
+            Text(String(format: "BMR %.0f kcal, body water %.1f%%", reading.insmartBMR, reading.insmartWaterPct))
+                .font(.caption).foregroundStyle(Color.brandMuted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func field(_ title: String, text: Binding<String>) -> some View {
+        LabeledContent(title) {
+            TextField("0", text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .accessibilityLabel(title)
+        }
+    }
+
+    private func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+    }
+
+    /// The reading in the form, or nil until every figure is there and believable.
+    private var draft: CompositionReading? {
+        guard let typedWeight = number(weight), let typedLean = number(lean),
+              let typedBMR = number(bmr), let typedWater = number(water) else { return nil }
+        let perKg = inKg ? 1 : 2.20462
+        let weightKg = typedWeight / perKg
+        let leanKg = leanEntry == .leanMass ? typedLean / perKg : weightKg * (1 - typedLean / 100)
+        guard weightKg >= 30, weightKg <= 300,
+              leanKg >= weightKg * 0.3, leanKg <= weightKg * 0.97,
+              typedBMR >= 700, typedBMR <= 5000,
+              typedWater >= 25, typedWater <= 80 else { return nil }
+        return CompositionReading(iso: Parse.isoString(date), weightKg: weightKg, leanKg: leanKg,
+                                  insmartBMR: typedBMR, insmartWaterPct: typedWater)
+    }
+
+    private func add() {
+        guard let new = draft else { return }
+        let list = (readings + [new]).sorted { $0.iso > $1.iso }
+        readingsData = CompositionCalibration.encode(list)
+        weight = ""
+        lean = ""
+        bmr = ""
+        water = ""
+    }
+
+    private func delete(_ offsets: IndexSet) {
+        var list = readings
+        list.remove(atOffsets: offsets)
+        readingsData = CompositionCalibration.encode(list)
     }
 }
