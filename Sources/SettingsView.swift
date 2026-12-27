@@ -210,6 +210,9 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section("Get fit and learn") {
+                    NavigationLink { StrengthHomeView() } label: { IconLabel("Strength log", "dumbbell.fill") }
+                    NavigationLink { PlansHomeView() } label: { IconLabel("Guided plans", "calendar.badge.checkmark") }
+                    NavigationLink { RoutinesView() } label: { IconLabel("Stretch and mobility", "figure.flexibility") }
                     NavigationLink { WorkoutPlanView() } label: { IconLabel("Workouts", "dumbbell") }
                     NavigationLink { LearnView() } label: { IconLabel("Learn", "graduationcap") }
                     Button { sheet = .coach } label: { IconLabel("Ask my coach", "bubble.left.and.text.bubble.right") }

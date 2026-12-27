@@ -7,7 +7,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.7.2"
+    MARKETING_VERSION: "2.8.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
   CoreXLSX:
@@ -38,7 +38,7 @@ targets:
           UIImageRespectsSafeAreaInsets: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSHealthShareUsageDescription: PR Weight and Fitness reads your weight, body fat, steps, activity, heart rate, sleep and workouts to track your progress.
+        NSHealthShareUsageDescription: PR Weight and Fitness reads your weight, body fat, steps, activity, heart rate, heart rate variability, cardio fitness, sleep, workouts and date of birth to track your progress and work out your heart rate zones.
         NSHealthUpdateUsageDescription: PR Weight and Fitness saves weigh-ins from your Bluetooth scale to Apple Health.
         NSCameraUsageDescription: PR Weight and Fitness uses the camera to photograph food, read nutrition labels and scan barcodes.
         ITSAppUsesNonExemptEncryption: false
@@ -145,7 +145,7 @@ targets:
         WKCompanionAppBundleIdentifier: uk.teampr.fitness
         WKRunsIndependentlyOfCompanionApp: false
         WKBackgroundModes: [workout-processing]
-        NSHealthShareUsageDescription: Reads heart rate and calories during a workout you start on the watch.
+        NSHealthShareUsageDescription: Reads heart rate, resting heart rate, calories and your date of birth to show heart rate zones during a workout you start on the watch.
         NSHealthUpdateUsageDescription: Saves workouts you start on the watch to Apple Health.
     settings:
       base:

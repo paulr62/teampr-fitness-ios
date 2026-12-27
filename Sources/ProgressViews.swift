@@ -277,6 +277,9 @@ struct ProgressTab: View {
                     NavigationLink { PlateauView() } label: { IconLabel("Plateau check", "pause.circle") }
                     NavigationLink { WeightFactorsView() } label: { IconLabel("What affects your weight", "chart.bar.xaxis") }
                     NavigationLink { HeartRecoveryView() } label: { IconLabel("Heart and recovery", "heart.text.square") }
+                    NavigationLink { HeartZonesView() } label: { IconLabel("Heart rate zones", "heart.circle") }
+                    NavigationLink { ActivityGuidelineView() } label: { IconLabel("Activity this week (NHS guideline)", "figure.walk") }
+                    NavigationLink { MuscleBalanceView() } label: { IconLabel("Muscle balance", "figure.strengthtraining.traditional") }
                 }
             }
             .brandedList()
