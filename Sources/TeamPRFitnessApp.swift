@@ -5,6 +5,7 @@ import UIKit
 @main
 struct TeamPRFitnessApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage("appearance") private var appearance = "system"
     init() {
         DemoMode.prepare()
         Brand.applyAppearance()
@@ -22,6 +23,7 @@ struct TeamPRFitnessApp: App {
         WindowGroup {
             RootView()
                 .tint(.brand)
+                .preferredColorScheme(appearance == "light" ? .light : (appearance == "dark" ? .dark : nil))
         }
         .modelContainer(AppData.container)
         .backgroundTask(.appRefresh(AutoBackup.taskID)) {

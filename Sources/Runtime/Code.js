@@ -199,7 +199,7 @@ function jsonOut_(obj) {
 // =====================================================================
 
 function readProfile_() {
-  var r = getSheet_(SHEETS.PROFILE).getRange('A2:T2').getValues()[0];
+  var r = getSheet_(SHEETS.PROFILE).getRange('A2:V2').getValues()[0];
   var deficitRaw = cleanNumber_(r[11]);
   var mode = String(r[14] || '').trim().toLowerCase();
   var pct = cleanNumber_(r[15]);
@@ -226,7 +226,9 @@ function readProfile_() {
     plan: PLAN_LABELS[String(r[16] || '').trim().toLowerCase()] ? String(r[16]).trim().toLowerCase() : '',
     pace: String(r[17] || '').trim().toLowerCase() === 'intense' ? 'intense' : 'moderate',
     waterMl: cleanNumber_(r[18]),
-    stepTarget: cleanNumber_(r[19])
+    stepTarget: cleanNumber_(r[19]),
+    stepGoalMode: String(r[20] || '').trim().toLowerCase() === 'grow' ? 'grow' : 'fixed',
+    stepGoalMax: cleanNumber_(r[21])
   };
 }
 
@@ -252,17 +254,33 @@ function stepTarget_(profile) {
   return profile.stepTarget && profile.stepTarget >= 1000 ? Math.round(profile.stepTarget) : DEFAULT_STEP_TARGET;
 }
 
+// Grow mode: 110% of the average steps over the 14 days before iso, to the nearest 250,
+// never below the base target and never above the chosen maximum. Needs 7 days with steps.
+function growingStepTarget_(profile, healthMap, iso) {
+  var base = profile.stepTarget || 8000;
+  var goal = profile.stepGoalMax || 12000;
+  var total = 0, days = 0;
+  for (var n = 1; n <= 14; n++) {
+    var h = healthMap[shiftIso_(iso, -n)];
+    if (h && typeof h.steps === 'number' && h.steps > 0) { total += h.steps; days++; }
+  }
+  if (days < 7) return base;
+  var avg = total / days;
+  return Math.min(goal, Math.max(base, Math.round((avg * 1.1) / 250) * 250));
+}
+
 function ensureProfileHeaders_() {
   var sheet = getSheet_(SHEETS.PROFILE);
-  var headers = sheet.getRange('K1:T1').getValues()[0];
+  var headers = sheet.getRange('K1:V1').getValues()[0];
   var wanted = ['Goal Weight (lbs)', 'Daily Deficit (kcal)', 'Maintenance (est.)', 'Maintenance Source',
                 'Exercise Calories (sedentary/above/off)', 'Exercise Calories %',
-                'Plan (lose/maintain/glp1)', 'Pace (moderate/intense)', 'Water Target (ml)', 'Step Target'];
+                'Plan (lose/maintain/glp1)', 'Pace (moderate/intense)', 'Water Target (ml)', 'Step Target',
+                'Step Goal Mode (fixed/grow)', 'Step Goal Max'];
   var changed = false;
   for (var i = 0; i < wanted.length; i++) {
     if (!headers[i]) { headers[i] = wanted[i]; changed = true; }
   }
-  if (changed) sheet.getRange('K1:T1').setValues([headers]);
+  if (changed) sheet.getRange('K1:V1').setValues([headers]);
   if (sheet.getRange('L2').getValue() === '') sheet.getRange('L2').setValue(DEFAULT_DEFICIT);
 }
 
@@ -1046,7 +1064,7 @@ function getUserData(dateString) {
     plan: plan,
     weekBudget: weekBudget,
     alcohol: alcohol,
-    targetSteps: stepTarget_(profile),
+    targetSteps: profile.stepGoalMode === 'grow' ? growingStepTarget_(profile, healthMap, iso) : stepTarget_(profile),
     water: { ml: readWaterMap_()[iso] || 0, target: waterTarget_(profile, trendNow) },
     consumedCalories: Math.round(eatenCals),
     consumedProtein: round1_(eatenPro),
@@ -3399,6 +3417,8 @@ function getSettings() {
     pace: profile.pace,
     waterTarget: profile.waterMl,
     stepTarget: profile.stepTarget,
+    stepGoalMode: profile.stepGoalMode,
+    stepGoalMax: profile.stepGoalMax,
     defaultWater: waterTarget_({ weightLbs: profile.weightLbs }, profile.weightLbs),
     geminiConfigured: !!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY'),
     geminiModel: currentGeminiModel_(),
@@ -3435,11 +3455,15 @@ function savePlan_(settings) {
   if (plan && !PLAN_LABELS[plan]) throw new Error('Unknown plan: ' + settings.plan);
   var pace = String(settings.pace || 'moderate').toLowerCase() === 'intense' ? 'intense' : 'moderate';
   var water = cleanNumber_(settings.waterTarget), steps = cleanNumber_(settings.stepTarget);
+  var stepMode = String(settings.stepGoalMode || 'fixed').toLowerCase() === 'grow' ? 'grow' : 'fixed';
+  var stepMax = cleanNumber_(settings.stepGoalMax);
   if (water !== null && (water < 500 || water > 6000)) throw new Error('Water target should be between 500 and 6000 ml.');
   if (steps !== null && (steps < 1000 || steps > 50000)) throw new Error('Step target should be between 1,000 and 50,000.');
+  if (stepMax !== null && (stepMax < 1000 || stepMax > 50000)) throw new Error('Maximum step target should be between 1,000 and 50,000.');
   ensureProfileHeaders_();
   getSheet_(SHEETS.PROFILE).getRange('Q2:T2').setValues([[plan, pace,
     water === null ? '' : Math.round(water), steps === null ? '' : Math.round(steps)]]);
+  getSheet_(SHEETS.PROFILE).getRange('U2:V2').setValues([[stepMode, stepMax === null ? '' : Math.round(stepMax)]]);
 }
 
 // Calories banked (or overspent) earlier in the week, spread over the days left.

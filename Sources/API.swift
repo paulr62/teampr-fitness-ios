@@ -452,6 +452,8 @@ struct ServerSettings: Decodable {
     let pace: String?
     let waterTarget: Double?
     let stepTarget: Double?
+    let stepGoalMode: String?
+    let stepGoalMax: Double?
     let defaultWater: Double?
     let geminiConfigured: Bool?
     let geminiModel: String?

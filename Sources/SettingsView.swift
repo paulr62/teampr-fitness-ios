@@ -12,8 +12,12 @@ struct SettingsView: View {
     @State private var plan = PlanChoice(plan: "", pace: "moderate")
     @State private var steps = ""
     @State private var water = ""
+    @State private var stepGoalMode = "fixed"
+    @State private var stepGoalMax = ""
     @State private var defaultWater = 2500.0
     @AppStorage(Units.key) private var weightUnit = "all"
+    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("hideWeightInNotifications") private var hideWeight = false
     @State private var busy = false
     @AppStorage(AppPrefs.showMounjaroKey) private var showMounjaro = AppPrefs.showMounjaro
     @AppStorage("onboardingDone") private var onboarded = true
@@ -62,6 +66,16 @@ struct SettingsView: View {
                         Text("Daily steps")
                         TextField("8000", text: $steps).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
+                    Picker("Step target", selection: $stepGoalMode) {
+                        Text("Fixed").tag("fixed")
+                        Text("Grow each week").tag("grow")
+                    }
+                    if stepGoalMode == "grow" {
+                        HStack {
+                            Text("Grow up to")
+                            TextField("12000", text: $stepGoalMax).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        }
+                    }
                     HStack {
                         Text("Water (ml)")
                         TextField("\(Int(defaultWater))", text: $water).keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -95,6 +109,20 @@ struct SettingsView: View {
                     ForEach(WeightUnit.allCases) { Text($0.label).tag($0.rawValue) }
                 }
             } header: { Text("Units") }
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    Text("Match iPhone").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+            } header: { Text("Appearance") } footer: {
+                Text("Match iPhone follows the phone's light or dark setting.")
+            }
+            Section {
+                Toggle("Hide weight in notifications", isOn: $hideWeight)
+            } header: { Text("Privacy") } footer: {
+                Text("Weigh-ins saved in the background show only \"Weigh-in saved\" on the Lock Screen.")
+            }
             HealthSyncSettings()
             Section {
                 Toggle("Mounjaro", isOn: $showMounjaro)
@@ -147,6 +175,8 @@ struct SettingsView: View {
         exercisePct = s.exercisePct ?? 100
         plan = PlanChoice(plan: s.plan ?? "", pace: s.pace ?? "moderate")
         steps = s.stepTarget.map { String(Int($0)) } ?? ""
+        stepGoalMode = s.stepGoalMode ?? "fixed"
+        stepGoalMax = s.stepGoalMax.map { String(Int($0)) } ?? ""
         water = s.waterTarget.map { String(Int($0)) } ?? ""
         defaultWater = s.defaultWater ?? 2500
     }
@@ -155,7 +185,8 @@ struct SettingsView: View {
         busy = true
         let body: [String: Any] = ["goalWeight": goal, "deficit": deficit, "exerciseMode": exerciseMode,
                                    "exercisePct": exercisePct, "plan": plan.plan, "pace": plan.pace,
-                                   "stepTarget": steps, "waterTarget": water]
+                                   "stepTarget": steps, "stepGoalMode": stepGoalMode, "stepGoalMax": stepGoalMax,
+                                   "waterTarget": water]
         Task {
             defer { busy = false }
             do {
