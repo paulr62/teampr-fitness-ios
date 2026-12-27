@@ -652,6 +652,13 @@ struct WeightFactorsView: View {
 /// The big terracotta card at the top of Progress: how much has gone, start, now and goal.
 struct ProgressHero: View {
     let p: ProgressData
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Start, Now and Goal sit side by side, or one per line at the accessibility text sizes.
+    private var statsLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                     : AnyLayout(HStackLayout(spacing: 0))
+    }
 
     var body: some View {
         let lost = p.lost ?? 0
@@ -669,7 +676,7 @@ struct ProgressHero: View {
                     Text(more).font(.system(.subheadline, design: .rounded).weight(.semibold)).opacity(0.85)
                 }
             }
-            HStack(spacing: 0) {
+            statsLayout {
                 stat("Start", p.start)
                 stat("Now", p.current)
                 stat("Goal", p.goal)
@@ -700,12 +707,30 @@ struct ProgressHero: View {
     }
 
     @ViewBuilder private func stat(_ label: String, _ lbs: Double?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(.caption, design: .rounded)).opacity(0.8)
-            Text(lbs.map { Units.primary($0) } ?? "–")
-                .font(.system(.headline, design: .rounded).weight(.bold)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.7)
+        if typeSize.isAccessibilitySize {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                statLabel(label)
+                Spacer(minLength: 0)
+                statValue(lbs).layoutPriority(1)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                statLabel(label)
+                statValue(lbs)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func statLabel(_ label: String) -> some View {
+        Text(label).font(.system(.caption, design: .rounded)).opacity(0.8)
+            .lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    private func statValue(_ lbs: Double?) -> some View {
+        Text(lbs.map { Units.primary($0) } ?? "–")
+            .font(.system(.headline, design: .rounded).weight(.bold)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.6)
     }
 }

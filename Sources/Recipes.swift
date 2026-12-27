@@ -258,6 +258,12 @@ struct FoodTab: View {
     @State private var creating = false
     @State private var search = ""
     @State private var toast: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Four across normally, two by two at the accessibility text sizes.
+    private var shortcutColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 2 : 4)
+    }
 
     private var filtered: [Recipe] {
         let list = recipes.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -277,7 +283,7 @@ struct FoodTab: View {
                                 .background(Color.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        HStack(spacing: 10) {
+                        LazyVGrid(columns: shortcutColumns, spacing: 10) {
                             shortcut("Search", "magnifyingglass", .search)
                             shortcut("Barcode", "barcode.viewfinder", .barcode)
                             shortcut("Photo", "camera", .photo)
@@ -358,7 +364,10 @@ struct FoodTab: View {
             VStack(spacing: 6) {
                 Image(systemName: symbol).scaledFont(20, weight: .medium, relativeTo: .title3).foregroundStyle(Color.brand)
                 Text(title).font(.caption.weight(.medium)).foregroundStyle(.primary)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
+            .padding(.horizontal, 4)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 72)
             .background(Color.brandCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

@@ -161,6 +161,8 @@ struct TodayView: View {
                 }
             }
             .brandedList()
+            // Room for the last row to scroll clear of the floating add button.
+            .contentMargins(.bottom, 72, for: .scrollContent)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1199,6 +1201,7 @@ struct TodayHeader: View {
     var onToday: () -> Void
     @State private var picking = false
     @State private var picked = Date()
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var date: Date { Parse.isoDate(iso) ?? Date() }
 
@@ -1225,7 +1228,8 @@ struct TodayHeader: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.system(.title2, design: .rounded).weight(.bold))
-                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
                     Button { picked = date; picking = true } label: {
                         HStack(spacing: 4) {
                             Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -1292,6 +1296,8 @@ struct HeroCard: View {
     let data: UserData
     var onWater: (Int) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The calorie ring grows with the text inside it.
+    @ScaledMetric(relativeTo: .largeTitle) private var ringSize: CGFloat = 148
 
     /// Side by side normally; stacked at the accessibility text sizes so nothing is squeezed.
     private var stack: AnyLayout {
@@ -1328,10 +1334,11 @@ struct HeroCard: View {
                         Text(left >= 0 ? "kcal left" : "kcal over")
                             .font(.system(.caption, design: .rounded).weight(.semibold))
                             .foregroundStyle(left >= 0 ? Color.brandMuted : Color.over)
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .padding(.horizontal, 14)
                 }
-                .frame(width: 148, height: 148)
+                .frame(width: min(max(ringSize, 148), 240), height: min(max(ringSize, 148), 240))
                 VStack(alignment: .leading, spacing: 12) {
                     MiniRing(icon: "bolt.fill", title: "Protein", value: "\(Int(data.consumedProtein))", of: "/ \(Int(proGoal)) g",
                              tint: .protein, progress: data.consumedProtein / max(1, proGoal))
