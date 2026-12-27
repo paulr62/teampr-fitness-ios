@@ -256,6 +256,9 @@ struct HeartRecoveryView: View {
                 Text("No resting heart rate or HRV yet. These come from an Apple Watch through Apple Health (More > Settings > Apple Health).")
                     .foregroundStyle(Color.brandMuted)
             }
+            Section {
+                NavigationLink { CardioFitnessView() } label: { IconLabel("Cardio fitness (VO₂ max)", "lungs") }
+            }
             if !hr.isEmpty { HeartCard(title: "Resting heart rate", unit: "bpm", points: hr, lowerIsBetter: true) }
             if !hrv.isEmpty { HeartCard(title: "Heart rate variability (HRV)", unit: "ms", points: hrv, lowerIsBetter: false) }
             Section {

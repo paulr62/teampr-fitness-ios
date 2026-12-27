@@ -64,6 +64,7 @@ struct RootView: View {
                 TourView { tourDone = true }
             }
             .task {
+                await Gemini.preload()
                 await DemoMode.seedIfNeeded()
                 await RootView.keepAgeCurrent()
                 HealthSync.shared.startBackgroundObservers()

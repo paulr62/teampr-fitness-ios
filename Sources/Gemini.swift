@@ -120,7 +120,7 @@ struct GeminiSetupView: View {
         status = "Testing…"
         Task {
             let result = await Gemini.test(key)
-            if result.hasPrefix("") {
+            if result.hasPrefix("Key works") {
                 Gemini.key = key
                 onDone?()
             }

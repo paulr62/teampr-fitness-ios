@@ -96,7 +96,10 @@ struct TodayView: View {
                             .listRowBackground(Color.clear)
                     }
                     Section {
-                        HeroCard(data: d, onWater: { addWater($0) })
+                        VStack(spacing: 14) {
+                            HeroCard(data: d, onWater: { addWater($0) })
+                            if model.isToday { ReadinessCard(iso: model.iso) }
+                        }
                     } footer: {
                         planNote(d)
                     }
