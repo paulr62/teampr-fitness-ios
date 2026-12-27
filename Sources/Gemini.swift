@@ -3,9 +3,21 @@ import SwiftUI
 /// The Gemini API key for phone-only mode, kept in the iPhone's keychain.
 /// (In Google Sheet mode the key lives in Apps Script's script properties instead.)
 enum Gemini {
+    /// In-memory copy of the keychain item; safe from any thread (views and the JavaScript host).
+    private static let cache = Keychain.Cached("geminiKey")
+
     static var key: String {
-        get { Keychain.get("geminiKey") ?? "" }
-        set { Keychain.set("geminiKey", newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        get { cache.value }
+        set { cache.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    /// Call once at launch: loads the Gemini key and the Sheet API token off the main thread,
+    /// so later reads on the main thread come from memory.
+    static func preload() async {
+        await Task.detached(priority: .userInitiated) {
+            _ = Gemini.key
+            _ = API.token
+        }.value
     }
 
     /// Asks Google which models the key can use: a quick, free check that the key works.
