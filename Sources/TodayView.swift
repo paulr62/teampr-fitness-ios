@@ -938,6 +938,7 @@ struct DateBar: View {
                         .font(.system(.callout, design: .rounded).weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.onBrand)
                 .controlSize(.small)
             }
         }
@@ -1244,6 +1245,7 @@ struct TodayHeader: View {
                         .font(.system(.callout, design: .rounded).weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.onBrand)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
             }

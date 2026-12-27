@@ -66,6 +66,7 @@ struct GeminiSetupView: View {
                     Spacer()
                     Button("Save and test") { save() }
                         .buttonStyle(.borderedProminent)
+                        .foregroundStyle(Color.onBrand)
                         .disabled(testing || key.isEmpty)
                 }
                 if let status { Text(status).font(.callout) }

@@ -46,6 +46,7 @@ struct TourView: View {
                 if page == pages.count - 1 { onDone() } else { withAnimation { page += 1 } }
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.onBrand)
             .controlSize(.large)
             .padding(.bottom, 12)
             Button("Skip") { onDone() }

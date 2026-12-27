@@ -273,7 +273,7 @@ struct FoodTab: View {
                             Label("Log food", systemImage: "plus")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 54)
-                                .foregroundStyle(Color.brandBackground)
+                                .foregroundStyle(Color.onBrand)
                                 .background(Color.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                         .buttonStyle(.plain)

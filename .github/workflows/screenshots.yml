@@ -28,8 +28,8 @@ jobs:
           APP=$(find build/Build/Products -maxdepth 2 -name "TeamPRFitness.app" -path "*iphonesimulator*" | head -1)
           RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform=="iOS" and .isAvailable)] | last | .identifier')
           TYPES=$(xcrun simctl list devicetypes -j)
-          BIG=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+ Pro Max$"))] | last | .identifier')
-          SMALL=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone (SE|[0-9]+e|1[0-9] mini)"))] | last | .identifier')
+          BIG=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+ Pro Max$"))] | sort_by(.name|capture("(?<n>[0-9]+)").n|tonumber) | last | .identifier')
+          SMALL=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+e$"))] | sort_by(.name|capture("(?<n>[0-9]+)").n|tonumber) | last | .identifier')
           mkdir -p shots
           shoot() { # device-type label appearance content-size
             UDID=$(xcrun simctl create "shot-$2" "$1" "$RUNTIME")
@@ -39,7 +39,7 @@ jobs:
             xcrun simctl status_bar "$UDID" override --time "9:41" --batteryLevel 100 --cellularBars 4
             xcrun simctl install "$UDID" "$APP"
             # First launch seeds the sample data.
-            xcrun simctl launch "$UDID" uk.teampr.fitness -PRDemo -PRTab 0; sleep 75
+            xcrun simctl launch "$UDID" uk.teampr.fitness -PRDemo -PRTab 0; sleep 150
             for t in 0 1 2 3 4; do
               xcrun simctl launch --terminate-running-process "$UDID" uk.teampr.fitness -PRDemo -PRTab $t; sleep 14
               xcrun simctl io "$UDID" screenshot "shots/$2-tab$t.png"

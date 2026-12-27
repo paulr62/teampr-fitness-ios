@@ -57,7 +57,12 @@ enum Units {
 
     /// An amount without a sign, e.g. "12.4 lb", "1 st 3.2 lb", "5.6 kg".
     static func amount(_ lbs: Double, _ unit: WeightUnit = weight) -> String {
-        let c = change(abs(lbs), unit)
+        let a = abs(lbs)
+        if unit == .all {
+            return a < 14 ? "\(amount(a, .lb)) · \(amount(a, .kg))"
+                          : "\(amount(a, .lb)) · \(amount(a, .st)) · \(amount(a, .kg))"
+        }
+        let c = change(a, unit)
         return c.hasPrefix("+") ? String(c.dropFirst()) : c
     }
 
@@ -75,7 +80,9 @@ enum Units {
     static func primary(_ lbs: Double) -> String { amount(lbs, weight == .all ? .lb : weight) }
     /// With All three: the stone and kg versions of a headline figure, else nil.
     static func secondary(_ lbs: Double) -> String? {
-        weight == .all ? "\(amount(lbs, .st)) · \(amount(lbs, .kg))" : nil
+        guard weight == .all else { return nil }
+        // Under a stone the stone version would just repeat the pounds, so show kg alone.
+        return abs(lbs) < 14 ? amount(lbs, .kg) : "\(amount(lbs, .st)) · \(amount(lbs, .kg))"
     }
 
     /// Reads a typed weight in the chosen unit. Stone accepts "15 6.5", "15st 6.5" or "15.5".
