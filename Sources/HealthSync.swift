@@ -38,7 +38,7 @@ final class HealthSync: ObservableObject {
     /// Asks iOS for permission. Returns false if Health refused (e.g. a free sideloaded build).
     func authorise() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else { status = "Apple Health isn't available on this device."; return false }
-        var read: Set<HKObjectType> = [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis)]
+        var read: Set<HKObjectType> = [HKObjectType.workoutType(), HKCategoryType(.sleepAnalysis), HKQuantityType(.vo2Max)]
         qtyReads.forEach { read.insert(HKQuantityType($0)) }
         let write: Set<HKSampleType> = [HKQuantityType(.bodyMass), HKQuantityType(.bodyFatPercentage)]
         do {

@@ -274,9 +274,13 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private static func notifySaved(_ f: ScaleFrame, _ r: BodyFatResult?) {
         let c = UNMutableNotificationContent()
         c.title = "Weigh-in saved"
-        var body = Units.w(f.lbs)
-        if let r { body += String(format: " · %.1f%% body fat", r.percent) }
-        c.body = body
+        if UserDefaults.standard.bool(forKey: "hideWeightInNotifications") {
+            c.body = "Open the app to see it."
+        } else {
+            var body = Units.w(f.lbs)
+            if let r { body += String(format: " · %.1f%% body fat", r.percent) }
+            c.body = body
+        }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "scale-" + UUID().uuidString, content: c, trigger: nil))
     }
 
