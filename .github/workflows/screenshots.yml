@@ -20,7 +20,7 @@ jobs:
           brew install xcodegen
           xcodegen generate
           xcodebuild -project TeamPRFitness.xcodeproj -scheme TeamPRFitness -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -20
       - name: Take screenshots
         run: |

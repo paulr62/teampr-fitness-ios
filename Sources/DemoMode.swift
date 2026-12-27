@@ -13,7 +13,7 @@ enum DemoMode {
     }
 
     /// Called from the app's init, before the first screen is chosen.
-    static func prepare() {
+    @MainActor static func prepare() {
         guard isOn else { return }
         UserDefaults.standard.set(true, forKey: "onboardingDone")
         UserDefaults.standard.set(true, forKey: "tourDone")
@@ -23,7 +23,7 @@ enum DemoMode {
     }
 
     /// Fills the phone store with a few weeks of weigh-ins, food, water and activity.
-    static func seedIfNeeded() async {
+    @MainActor static func seedIfNeeded() async {
         guard isOn, !LocalBackend.shared.hasUser else { return }
         do {
             try await LocalBackend.shared.setupNewUser([
