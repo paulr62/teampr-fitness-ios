@@ -2,7 +2,7 @@ import SwiftUI
 import WatchConnectivity
 import WidgetKit
 
-private enum W {
+enum W {
     static let lime = Color(red: 232 / 255, green: 139 / 255, blue: 110 / 255)
     static let water = Color(red: 102 / 255, green: 196 / 255, blue: 200 / 255)
 }
@@ -101,6 +101,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             session.sendMessage(msg, replyHandler: { reply in
                 DispatchQueue.main.async {
                     self.busy = false
+                    if let zones = reply["zones"] as? [String: Any] { WatchZoneInputs.save(zones) }
                     if let data = reply["snapshot"] as? Data, let s = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
                         self.store(s)
                         self.status = nil
@@ -137,6 +138,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     private func apply(_ context: [String: Any]) {
+        if let zones = context["zones"] as? [String: Any] { WatchZoneInputs.save(zones) }
         guard let data = context["snapshot"] as? Data, let s = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else { return }
         DispatchQueue.main.async { self.store(s) }
     }
@@ -172,9 +174,7 @@ struct WatchHome: View {
                     NavigationLink { WeightEntry() } label: {
                         Label("Log weight", systemImage: "scalemass")
                     }
-                    NavigationLink { WorkoutStart() } label: {
-                        Label("Workout", systemImage: "figure.strengthtraining.traditional")
-                    }
+                    TrainingLinks()
                     if let st = m.status { Text(st).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center) }
                     Text("Updated \(s.updated.formatted(date: .omitted, time: .shortened))")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -185,6 +185,7 @@ struct WatchHome: View {
                     Text("Open PR Weight and Fitness on your iPhone to see today here.")
                         .font(.footnote).multilineTextAlignment(.center)
                     if let st = m.status { Text(st).font(.footnote).foregroundStyle(.orange) }
+                    TrainingLinks()
                 }
                 .padding(.top, 20)
             }
@@ -218,6 +219,21 @@ struct WatchHome: View {
                 Text(value).font(.caption2.weight(.semibold)).monospacedDigit()
             }
             ProgressView(value: min(1, max(0, p))).tint(c)
+        }
+    }
+}
+
+/// Workout and timer screens. They work before the iPhone has sent anything.
+private struct TrainingLinks: View {
+    var body: some View {
+        NavigationLink { WorkoutStart() } label: {
+            Label("Workout", systemImage: "figure.run")
+        }
+        NavigationLink { WatchStrength() } label: {
+            Label("Strength", systemImage: "figure.strengthtraining.traditional")
+        }
+        NavigationLink { WatchIntervals() } label: {
+            Label("Interval timer", systemImage: "timer")
         }
     }
 }

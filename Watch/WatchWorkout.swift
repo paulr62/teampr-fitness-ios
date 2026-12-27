@@ -16,6 +16,8 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
     @Published var started: Date?
     @Published var title = ""
     @Published var message: String?
+    @Published var zones: WatchZoneInputs?
+    @Published var zonesChecked = false
 
     static let kinds: [(name: String, icon: String, type: HKWorkoutActivityType, outdoor: Bool)] = [
         ("Strength", "figure.strengthtraining.traditional", .traditionalStrengthTraining, false),
@@ -27,10 +29,12 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
     ]
 
     func start(_ kind: (name: String, icon: String, type: HKWorkoutActivityType, outdoor: Bool)) async {
+        guard !running else { return }
         do {
             try await store.requestAuthorization(
                 toShare: [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate)],
-                read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), HKObjectType.workoutType()])
+                read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), HKObjectType.workoutType(),
+                       HKQuantityType(.restingHeartRate), HKCharacteristicType(.dateOfBirth)])
             let config = HKWorkoutConfiguration()
             config.activityType = kind.type
             config.locationType = kind.outdoor ? .outdoor : .indoor
@@ -46,7 +50,10 @@ final class WorkoutManager: NSObject, ObservableObject, HKWorkoutSessionDelegate
             await MainActor.run {
                 self.title = kind.name; self.started = now; self.running = true; self.paused = false
                 self.heartRate = 0; self.calories = 0; self.message = nil
+                self.zones = nil; self.zonesChecked = false
             }
+            let inputs = await WatchZoneInputs.load(store)
+            await MainActor.run { self.zones = inputs; self.zonesChecked = true }
         } catch {
             await MainActor.run { self.message = "Couldn't start: \(error.localizedDescription)" }
         }
@@ -118,20 +125,31 @@ struct WorkoutLive: View {
     @ObservedObject private var w = WorkoutManager.shared
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        ScrollView {
             VStack(spacing: 6) {
                 Text(w.title).font(.headline)
-                Text(elapsed(ctx.date)).font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(w.paused ? .orange : .primary)
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(elapsed(ctx.date)).font(.system(.title, design: .rounded).weight(.bold)).monospacedDigit()
+                        .foregroundStyle(w.paused ? .orange : .primary)
+                }
                 HStack {
                     Label("\(Int(w.heartRate))", systemImage: "heart.fill").foregroundStyle(.red)
+                        .accessibilityLabel("Heart rate \(Int(w.heartRate)) beats per minute")
                     Spacer()
                     Label("\(Int(w.calories))", systemImage: "flame.fill").foregroundStyle(.orange)
+                        .accessibilityLabel("\(Int(w.calories)) kilocalories")
                 }
                 .font(.title3.weight(.semibold)).monospacedDigit()
+                HeartZoneLine()
                 HStack {
                     Button(w.paused ? "Resume" : "Pause") { w.togglePause() }
                     Button("End") { Task { await w.end() } }.tint(.red)
+                }
+                NavigationLink { WatchStrength() } label: {
+                    Label("Strength", systemImage: "figure.strengthtraining.traditional")
+                }
+                NavigationLink { WatchIntervals() } label: {
+                    Label("Interval timer", systemImage: "timer")
                 }
             }
             .padding(.horizontal, 4)
