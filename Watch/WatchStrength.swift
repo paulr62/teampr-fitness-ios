@@ -247,7 +247,7 @@ private struct SetResult: View {
     var body: some View {
         VStack(spacing: 2) {
             if let r = store.result { Text(r).font(.footnote.weight(.semibold)) }
-            if let s = store.suggestion { Text("Suggestion: \(s)").font(.caption2).foregroundStyle(.secondary) }
+            if let s = store.suggestion { Text(s).font(.caption2).foregroundStyle(.secondary) }
         }
         .multilineTextAlignment(.center)
     }
