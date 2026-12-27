@@ -13,6 +13,8 @@ struct PhoneDataView: View {
     @State private var confirmErase = false
     @State private var status: String?
     @State private var busy = false
+    @State private var encryptedPending: Data?
+    @State private var passphrase = ""
     @AppStorage("lastPhoneBackup") private var lastBackup: Double = 0
 
     enum Kind { case backup, workbook }
@@ -33,6 +35,8 @@ struct PhoneDataView: View {
                 }
 
                 AutoBackupSection()
+
+                BackupEncryptionSection()
 
                 Section {
                     Button { importKind = .backup; importing = true } label: {
@@ -69,11 +73,29 @@ struct PhoneDataView: View {
                 defer { if ok { url.stopAccessingSecurityScopedResource() } }
                 do {
                     let data = try Data(contentsOf: url)
+                    if importKind == .backup && BackupCrypto.isEncrypted(data) {
+                        // Try this phone's key first; ask for the passphrase only if it doesn't fit.
+                        if let plain = try? BackupCrypto.open(data) {
+                            pending = plain
+                            confirmReplace = true
+                        } else {
+                            passphrase = ""
+                            encryptedPending = data
+                        }
+                        return
+                    }
                     pending = importKind == .backup ? data : try PhoneStoreImport.fromWorkbook(WorkbookReader.xlsx(data))
                     confirmReplace = true
                 } catch {
                     status = "\(error.localizedDescription)"
                 }
+            }
+            .alert("Encrypted backup", isPresented: Binding(get: { encryptedPending != nil }, set: { if !$0 { encryptedPending = nil } })) {
+                SecureField("Passphrase", text: $passphrase)
+                Button("Open") { unlock() }
+                Button("Cancel", role: .cancel) { encryptedPending = nil }
+            } message: {
+                Text("Enter the passphrase this backup was saved with.")
             }
             .confirmationDialog("Replace everything on this phone?", isPresented: $confirmReplace, titleVisibility: .visible) {
                 Button("Replace", role: .destructive) { replace() }
@@ -93,8 +115,25 @@ struct PhoneDataView: View {
         Task {
             defer { busy = false }
             do {
-                doc = BackupDocument(data: try await FullBackup.export())
+                doc = BackupDocument(data: try BackupCrypto.sealIfOn(try await FullBackup.export()))
                 exporting = true
+            } catch {
+                status = "\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func unlock() {
+        guard let data = encryptedPending else { return }
+        let pass = passphrase
+        encryptedPending = nil
+        passphrase = ""
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                pending = try await Task.detached { try BackupCrypto.open(data, passphrase: pass) }.value
+                confirmReplace = true
             } catch {
                 status = "\(error.localizedDescription)"
             }

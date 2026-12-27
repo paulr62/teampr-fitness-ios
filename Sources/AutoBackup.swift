@@ -47,7 +47,7 @@ enum AutoBackup {
         if !force && last > 0 && Date().timeIntervalSince1970 - last < 20 * 3600 { return nil }
         guard let folder = resolveFolder() else { return "Choose a folder for automatic backups." }
         do {
-            let data = try await FullBackup.export()
+            let data = try BackupCrypto.sealIfOn(try await FullBackup.export())
             let ok = folder.startAccessingSecurityScopedResource()
             defer { if ok { folder.stopAccessingSecurityScopedResource() } }
             let file = folder.appendingPathComponent(prefix + Parse.isoString(Date()) + ".json")
@@ -76,6 +76,7 @@ enum AutoBackup {
         let rows: [Row]
         let pairsInBackup: Int
         let pairsOnPhone: Int
+        let encrypted: Bool
         let problems: [String]
         var ok: Bool { problems.isEmpty }
     }
@@ -101,10 +102,19 @@ enum AutoBackup {
         let values = try? newest.resourceValues(forKeys: [.contentModificationDateKey])
 
         var problems: [String] = []
-        let backup = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let encrypted = BackupCrypto.isEncrypted(data)
+        var plain: Data? = data
+        if encrypted {
+            // Only with the key on this phone; the check never asks for the passphrase.
+            plain = try? BackupCrypto.open(data)
+            if plain == nil {
+                problems.append("This backup is encrypted with a different passphrase from the one set on this phone, so its contents can't be checked here.")
+            }
+        }
+        let backup = plain.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
         let sheets = backup?["sheets"] as? [String: Any]
-        if backup == nil { problems.append("The file isn't readable JSON. It may be damaged or still syncing.") }
-        else if sheets == nil { problems.append("The file doesn't look like a PR Weight and Fitness backup.") }
+        if plain != nil && backup == nil { problems.append("The file isn't readable JSON. It may be damaged or still syncing.") }
+        else if backup != nil && sheets == nil { problems.append("The file doesn't look like a PR Weight and Fitness backup.") }
 
         let live = (try? JSONSerialization.jsonObject(with: try await LocalBackend.shared.exportStore())) as? [String: Any]
         let liveSheets = live?["sheets"] as? [String: Any] ?? [:]
@@ -128,7 +138,8 @@ enum AutoBackup {
         let age = Date().timeIntervalSince(values?.contentModificationDate ?? .distantPast)
         if age > 3 * 86400 { problems.append("The newest backup is \(Int(age / 86400)) days old.") }
         return CheckResult(fileName: newest.lastPathComponent, modified: values?.contentModificationDate, bytes: data.count,
-                           count: files.count, rows: out, pairsInBackup: pairsBackup, pairsOnPhone: pairsPhone, problems: problems)
+                           count: files.count, rows: out, pairsInBackup: pairsBackup, pairsOnPhone: pairsPhone,
+                           encrypted: encrypted, problems: problems)
     }
 
     nonisolated static func coordinatedRead(_ url: URL) throws -> Data {
@@ -252,6 +263,7 @@ struct BackupCheckView: View {
                     if let m = r.modified { LabeledContent("Saved", value: m.formatted(date: .abbreviated, time: .shortened)) }
                     LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(r.bytes), countStyle: .file))
                     LabeledContent("Backups in the folder", value: "\(r.count)")
+                    LabeledContent("Encrypted", value: r.encrypted ? "Yes" : "No")
                 }
                 Section {
                     ForEach(r.rows) { row in
@@ -283,6 +295,107 @@ struct BackupCheckView: View {
         .task {
             do { result = try await AutoBackup.checkLatest() }
             catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+
+// MARK: - Encryption settings
+
+/// Turn passphrase encryption of backup files on or off, or change the passphrase.
+struct BackupEncryptionSection: View {
+    @State private var on = BackupCrypto.isOn
+    @State private var settingUp = false
+    @State private var confirmOff = false
+
+    var body: some View {
+        Section {
+            if on {
+                IconLabel("Backups are encrypted", "lock.fill", tint: .brand)
+                Button("Change passphrase…") { settingUp = true }
+                Button("Stop encrypting backups", role: .destructive) { confirmOff = true }
+            } else {
+                Button { settingUp = true } label: { IconLabel("Encrypt backups with a passphrase…", "lock") }
+            }
+        } header: {
+            Text("Encryption")
+        } footer: {
+            Text(on
+                 ? "New backups, automatic and manual, are locked with your passphrase. This phone keeps the key, so nightly backups need nothing from you; restoring on another phone asks for the passphrase. Older backups saved before you turned this on stay unencrypted until they're replaced."
+                 : "Lock backup files with a passphrase so nobody who gets hold of them can read your data. If you forget the passphrase, encrypted backups can't be opened by anyone, including you.")
+        }
+        .sheet(isPresented: $settingUp, onDismiss: { on = BackupCrypto.isOn }) {
+            PassphraseSetupView(changing: on)
+        }
+        .confirmationDialog("Stop encrypting backups?", isPresented: $confirmOff, titleVisibility: .visible) {
+            Button("Stop encrypting", role: .destructive) { BackupCrypto.disable(); on = BackupCrypto.isOn }
+        } message: {
+            Text("New backups will be saved unencrypted. Backups already encrypted still need the passphrase to open, so keep a note of it.")
+        }
+    }
+}
+
+/// Choose a passphrase, twice, and confirm you understand it can't be recovered.
+struct PassphraseSetupView: View {
+    var changing: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var first = ""
+    @State private var second = ""
+    @State private var understood = false
+    @State private var busy = false
+    @State private var error: String?
+
+    private var problem: String? {
+        if first.count < BackupCrypto.minimumLength { return "At least \(BackupCrypto.minimumLength) characters. A few unrelated words work well." }
+        if second != first { return "The two passphrases don't match." }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("Passphrase", text: $first)
+                        .textContentType(.newPassword)
+                    SecureField("Type it again", text: $second)
+                        .textContentType(.newPassword)
+                } footer: {
+                    if let problem, !first.isEmpty { Text(problem) }
+                }
+                Section {
+                    Toggle("I understand that if I forget this passphrase, encrypted backups can't be opened by anyone, including me.", isOn: $understood)
+                } footer: {
+                    Text("Keep it somewhere safe, such as your password manager. The app never stores the passphrase itself.")
+                }
+                if let error { Section { Text(error).foregroundStyle(Color.over) } }
+            }
+            .brandedList()
+            .navigationTitle(changing ? "Change passphrase" : "Encrypt backups")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(busy ? "Saving…" : "Save") { save() }
+                        .disabled(busy || problem != nil || !understood)
+                }
+            }
+            .interactiveDismissDisabled(busy)
+        }
+    }
+
+    private func save() {
+        busy = true
+        error = nil
+        let pass = first
+        Task {
+            do {
+                try await Task.detached { try BackupCrypto.enable(passphrase: pass) }.value
+                busy = false
+                dismiss()
+            } catch {
+                self.error = error.localizedDescription
+                busy = false
+            }
         }
     }
 }
