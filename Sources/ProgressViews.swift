@@ -195,7 +195,7 @@ struct ProgressTab: View {
                 if let p = progress, p.empty != true {
                     Section { ProgressHero(p: p) }
                         .listRowBackground(
-                            LinearGradient(colors: [Color.brand, Color.brand.opacity(0.78)],
+                            LinearGradient(colors: [Color.brand, Color.brand.opacity(0.9)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)
                         )
                 }
@@ -305,7 +305,7 @@ struct ProgressTab: View {
             let since = p.startIso.flatMap { Parse.isoDate($0) }.map { $0.formatted(.dateTime.day().month(.abbreviated).year()) }
             HStack(alignment: .firstTextBaseline) {
                 Text(Units.primary(lost))
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .scaledFont(40, weight: .bold, design: .rounded, relativeTo: .largeTitle)
                     .minimumScaleFactor(0.6).lineLimit(1)
                 Text(lost >= 0 ? "lost" : "gained")
                     .foregroundStyle(lost >= 0 ? Color.brandMuted : Color.over)
@@ -663,7 +663,7 @@ struct ProgressHero: View {
                 .opacity(0.85)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Units.primary(abs(lost)))
-                    .font(.system(size: 48, weight: .bold, design: .rounded)).monospacedDigit()
+                    .scaledFont(48, weight: .bold, design: .rounded, relativeTo: .largeTitle).monospacedDigit()
                     .minimumScaleFactor(0.6).lineLimit(1)
                 if let more = Units.secondary(abs(lost)) {
                     Text(more).font(.system(.subheadline, design: .rounded).weight(.semibold)).opacity(0.85)
@@ -678,8 +678,8 @@ struct ProgressHero: View {
                 VStack(alignment: .leading, spacing: 6) {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.25))
-                            Capsule().fill(Color.white).frame(width: g.size.width * min(1, max(0, pct / 100)))
+                            Capsule().fill(Color.onBrand.opacity(0.25))
+                            Capsule().fill(Color.onBrand).frame(width: g.size.width * min(1, max(0, pct / 100)))
                         }
                     }
                     .frame(height: 10)
@@ -695,7 +695,7 @@ struct ProgressHero: View {
                 Text("Since your first weigh-in on \(since)").font(.caption).opacity(0.8)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.onBrand)
         .padding(.vertical, 8)
     }
 

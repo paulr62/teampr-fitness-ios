@@ -27,7 +27,7 @@ struct TourView: View {
                     VStack(spacing: 18) {
                         Spacer()
                         Image(systemName: p.icon)
-                            .font(.system(size: 64, weight: .semibold, design: .rounded))
+                            .scaledFont(64, weight: .semibold, design: .rounded, relativeTo: .largeTitle, cap: 80)
                             .foregroundStyle(Color.brand)
                         Text(p.title)
                             .font(.system(.largeTitle, design: .rounded).weight(.bold))

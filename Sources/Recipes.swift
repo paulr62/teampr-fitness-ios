@@ -356,7 +356,7 @@ struct FoodTab: View {
     private func shortcut(_ title: String, _ symbol: String, _ mode: AddFoodView.Mode) -> some View {
         Button { addMode = mode; adding = true } label: {
             VStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(Color.brand)
+                Image(systemName: symbol).scaledFont(20, weight: .medium, relativeTo: .title3).foregroundStyle(Color.brand)
                 Text(title).font(.caption.weight(.medium)).foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity, minHeight: 72)

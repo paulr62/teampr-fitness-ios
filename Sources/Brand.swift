@@ -1,21 +1,13 @@
 import SwiftUI
 import UIKit
 
-private func dynamicColor(light: UInt32, dark: UInt32) -> Color {
-    Color(UIColor { traits in
-        let hex = traits.userInterfaceStyle == .dark ? dark : light
-        return UIColor(
-            red: CGFloat((hex >> 16) & 0xFF) / 255,
-            green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255,
-            alpha: 1
-        )
-    })
-}
-
-private func dynamicUIColor(light: UInt32, dark: UInt32) -> UIColor {
+/// A colour with light, dark and increased-contrast versions (Apple's colour guidance asks
+/// for all four). Every light-mode text colour here reaches at least 4.5:1 on the card colour.
+private func dynamicUIColor(light: UInt32, dark: UInt32, lightHC: UInt32? = nil, darkHC: UInt32? = nil) -> UIColor {
     UIColor { traits in
-        let hex = traits.userInterfaceStyle == .dark ? dark : light
+        let high = traits.accessibilityContrast == .high
+        let isDark = traits.userInterfaceStyle == .dark
+        let hex = isDark ? (high ? (darkHC ?? dark) : dark) : (high ? (lightHC ?? light) : light)
         return UIColor(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
             green: CGFloat((hex >> 8) & 0xFF) / 255,
@@ -25,26 +17,32 @@ private func dynamicUIColor(light: UInt32, dark: UInt32) -> UIColor {
     }
 }
 
-/// The app's warm and friendly palette. One warm accent (terracotta coral) plus
-/// distinct, softened colours per measure, adapting to both light and dark mode.
+private func dynamicColor(light: UInt32, dark: UInt32, lightHC: UInt32? = nil, darkHC: UInt32? = nil) -> Color {
+    Color(dynamicUIColor(light: light, dark: dark, lightHC: lightHC, darkHC: darkHC))
+}
+
+/// The app's warm and friendly palette. One warm accent (terracotta) plus a distinct
+/// colour per measure, adapting to light, dark and Increase Contrast.
 extension ShapeStyle where Self == Color {
-    /// Terracotta coral: the main accent, success, selected tab.
-    static var brand: Color { dynamicColor(light: 0xD46B4C, dark: 0xE88B6E) }
+    /// Terracotta: the accent, success, selected tab.
+    static var brand: Color { dynamicColor(light: 0xB9532F, dark: 0xE88B6E, lightHC: 0xA9482A, darkHC: 0xF2A588) }
+    /// Text and symbols placed on a solid brand-coloured fill.
+    static var onBrand: Color { dynamicColor(light: 0xFFFFFF, dark: 0x1B1410) }
     /// App background: soft cream in light mode, warm charcoal in dark mode.
-    static var brandBackground: Color { dynamicColor(light: 0xFAF6F0, dark: 0x171412) }
+    static var brandBackground: Color { dynamicColor(light: 0xFAF6F0, dark: 0x171412, lightHC: 0xFFFFFF, darkHC: 0x000000) }
     /// Cards and list rows: warm white in light mode, warm umber in dark mode.
-    static var brandCard: Color { dynamicColor(light: 0xFFFFFF, dark: 0x241F1B) }
+    static var brandCard: Color { dynamicColor(light: 0xFFFFFF, dark: 0x241F1B, lightHC: 0xFFFFFF, darkHC: 0x1C1815) }
     /// Hairlines and empty tracks.
-    static var brandLine: Color { dynamicColor(light: 0xEAE1D6, dark: 0x38312B) }
+    static var brandLine: Color { dynamicColor(light: 0xEAE1D6, dark: 0x38312B, lightHC: 0xC9BDB0, darkHC: 0x5A5048) }
     /// Secondary text on cards.
-    static var brandMuted: Color { dynamicColor(light: 0x7D7268, dark: 0xB5A99D) }
+    static var brandMuted: Color { dynamicColor(light: 0x6E645B, dark: 0xB5A99D, lightHC: 0x5C534B, darkHC: 0xCFC4B8) }
     /// Measures
-    static var protein: Color { dynamicColor(light: 0x4A7FB5, dark: 0x7DAEE0) }
-    static var fibre: Color { dynamicColor(light: 0xC7882A, dark: 0xE5B05C) }
-    static var water: Color { dynamicColor(light: 0x2E969C, dark: 0x66C4C8) }
-    static var steps: Color { dynamicColor(light: 0x8369B8, dark: 0xB69CE0) }
+    static var protein: Color { dynamicColor(light: 0x3B6CA0, dark: 0x7DAEE0, lightHC: 0x2F5F92, darkHC: 0x9CC4EE) }
+    static var fibre: Color { dynamicColor(light: 0x946112, dark: 0xE5B05C, lightHC: 0x8A5A10, darkHC: 0xF0C070) }
+    static var water: Color { dynamicColor(light: 0x1D7278, dark: 0x66C4C8, lightHC: 0x16656A, darkHC: 0x8FD8DB) }
+    static var steps: Color { dynamicColor(light: 0x7357A8, dark: 0xB69CE0, lightHC: 0x634A97, darkHC: 0xCDB8F0) }
     /// Over target, heart.
-    static var over: Color { dynamicColor(light: 0xC94A4A, dark: 0xEC7A7A) }
+    static var over: Color { dynamicColor(light: 0xB23A3A, dark: 0xEC7A7A, lightHC: 0x9E2F2F, darkHC: 0xF59A9A) }
     /// Soft warm shadow for cards (subtle in light mode, clear in dark mode).
     static var brandShadow: Color {
         Color(UIColor { traits in
@@ -79,7 +77,7 @@ struct IconLabel: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .scaledFont(15, weight: .semibold, design: .rounded, relativeTo: .subheadline, cap: 21)
                 .foregroundStyle(colour)
                 .frame(width: 34, height: 34)
                 .background(colour.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -112,58 +110,31 @@ extension View {
 enum Brand {
     static let name = "PR Weight and Fitness"
 
-    /// Adaptive warm navigation and tab bars with rounded titles, applied once at launch.
+    /// Navigation and tab bars are left to the system, so on iOS 26 they get Liquid Glass and the
+    /// scroll edge effect (Apple asks apps to remove custom bar backgrounds). On older iOS the
+    /// navigation titles use the rounded design, still at Dynamic Type sizes.
     static func applyAppearance() {
-        let bg = dynamicUIColor(light: 0xFAF6F0, dark: 0x171412)
-        let bar = dynamicUIColor(light: 0xFFFFFF, dark: 0x1F1B18)
-        let accent = dynamicUIColor(light: 0xD46B4C, dark: 0xE88B6E)
-        let muted = dynamicUIColor(light: 0x7D7268, dark: 0xB5A99D)
-        let hairline = dynamicUIColor(light: 0xEAE1D6, dark: 0x38312B)
-
+        if #available(iOS 26, *) { return }
         let nav = UINavigationBarAppearance()
-        nav.configureWithOpaqueBackground()
-        nav.backgroundColor = bg
-        nav.shadowColor = .clear
-        nav.titleTextAttributes = [
-            .foregroundColor: UIColor.label,
-            .font: UIFont.rounded(size: 18, weight: .semibold)
-        ]
-        nav.largeTitleTextAttributes = [
-            .foregroundColor: UIColor.label,
-            .font: UIFont.rounded(size: 32, weight: .bold)
-        ]
+        nav.configureWithDefaultBackground()
+        nav.titleTextAttributes = [.font: UIFont.rounded(.headline)]
+        nav.largeTitleTextAttributes = [.font: UIFont.rounded(.largeTitle, weight: .bold)]
         UINavigationBar.appearance().standardAppearance = nav
-        UINavigationBar.appearance().scrollEdgeAppearance = nav
-        UINavigationBar.appearance().compactAppearance = nav
-
-        let tab = UITabBarAppearance()
-        tab.configureWithOpaqueBackground()
-        tab.backgroundColor = bar
-        tab.shadowColor = hairline
-        for item in [tab.stackedLayoutAppearance, tab.inlineLayoutAppearance, tab.compactInlineLayoutAppearance] {
-            item.selected.iconColor = accent
-            item.selected.titleTextAttributes = [
-                .foregroundColor: accent,
-                .font: UIFont.rounded(size: 10, weight: .semibold)
-            ]
-            item.normal.iconColor = muted
-            item.normal.titleTextAttributes = [
-                .foregroundColor: muted,
-                .font: UIFont.rounded(size: 10, weight: .medium)
-            ]
-        }
-        UITabBar.appearance().standardAppearance = tab
-        UITabBar.appearance().scrollEdgeAppearance = tab
-
-        UITableViewCell.appearance().backgroundColor = dynamicUIColor(light: 0xFFFFFF, dark: 0x241F1B)
+        let edge = UINavigationBarAppearance()
+        edge.configureWithTransparentBackground()
+        edge.titleTextAttributes = nav.titleTextAttributes
+        edge.largeTitleTextAttributes = nav.largeTitleTextAttributes
+        UINavigationBar.appearance().scrollEdgeAppearance = edge
     }
 }
 
 private extension UIFont {
-    static func rounded(size: CGFloat, weight: UIFont.Weight) -> UIFont {
-        let base = UIFont.systemFont(ofSize: size, weight: weight)
-        guard let desc = base.fontDescriptor.withDesign(.rounded) else { return base }
-        return UIFont(descriptor: desc, size: size)
+    /// The rounded system font at a Dynamic Type text style's size.
+    static func rounded(_ style: UIFont.TextStyle, weight: UIFont.Weight? = nil) -> UIFont {
+        let base = UIFont.preferredFont(forTextStyle: style)
+        let sized = weight.map { UIFont.systemFont(ofSize: base.pointSize, weight: $0) } ?? base
+        guard let desc = sized.fontDescriptor.withDesign(.rounded) else { return sized }
+        return UIFont(descriptor: desc, size: base.pointSize)
     }
 }
 
@@ -201,5 +172,35 @@ struct BrandHeader: View {
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+    }
+}
+
+
+// MARK: - Dynamic Type
+
+/// The system font at a chosen size that still grows and shrinks with the person's text size
+/// (Dynamic Type), relative to a text style. `cap` stops icons outgrowing a fixed frame.
+struct ScaledFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let weight: Font.Weight
+    private let design: Font.Design
+    private let cap: CGFloat?
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, relativeTo style: Font.TextStyle, cap: CGFloat?) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+        self.weight = weight
+        self.design = design
+        self.cap = cap
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: cap.map { min(size, $0) } ?? size, weight: weight, design: design))
+    }
+}
+
+extension View {
+    func scaledFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default,
+                    relativeTo style: Font.TextStyle = .body, cap: CGFloat? = nil) -> some View {
+        modifier(ScaledFont(size: size, weight: weight, design: design, relativeTo: style, cap: cap))
     }
 }

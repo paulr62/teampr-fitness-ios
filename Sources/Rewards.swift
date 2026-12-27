@@ -18,7 +18,7 @@ struct RewardsSection: View {
             let _ = { UserDefaults.standard.set(a.weekScore, forKey: "weekScore"); UserDefaults.standard.set(a.weekMax, forKey: "weekMax") }()
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(a.weekScore)")
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .scaledFont(36, weight: .bold, design: .rounded, relativeTo: .largeTitle)
                     .foregroundStyle(Color.brand)
                 Text("of \(a.weekMax) goals hit in the last 7 days")
                     .foregroundStyle(Color.brandMuted)
@@ -141,7 +141,7 @@ struct BadgeMedal: View {
     var body: some View {
         let tint: Color = badge.earned ? .brand : Color.brandMuted.opacity(0.6)
         Image(systemName: Self.symbol(badge.id))
-            .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+            .scaledFont(size * 0.38, weight: .semibold, design: .rounded, relativeTo: .body, cap: size * 0.5)
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(badge.earned ? Color.brand.opacity(0.14) : Color.brandBackground, in: Circle())

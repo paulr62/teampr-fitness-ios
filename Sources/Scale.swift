@@ -528,7 +528,7 @@ struct ScaleDial: View {
             VStack(spacing: 4) {
                 if let lbs {
                     Text(String(format: "%.1f", lbs))
-                        .font(.system(size: 56, weight: .bold, design: .rounded)).monospacedDigit()
+                        .scaledFont(56, weight: .bold, design: .rounded, relativeTo: .largeTitle, cap: 70).monospacedDigit()
                         .foregroundStyle(locked ? Color.brand : Color.primary)
                         .contentTransition(.numericText())
                     Text("lb").font(.system(.headline, design: .rounded)).foregroundStyle(Color.brandMuted)
@@ -537,7 +537,7 @@ struct ScaleDial: View {
                         .foregroundStyle(Color.brandMuted)
                 } else {
                     Image(systemName: "scalemass")
-                        .font(.system(size: 52, weight: .medium, design: .rounded))
+                        .scaledFont(52, weight: .medium, design: .rounded, relativeTo: .largeTitle, cap: 65)
                         .foregroundStyle(Color.brand)
                     Text("Ready").font(.system(.headline, design: .rounded)).foregroundStyle(Color.brandMuted)
                 }

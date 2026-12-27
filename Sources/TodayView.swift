@@ -163,20 +163,23 @@ struct TodayView: View {
             .brandedList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(.hidden, for: .navigationBar)
+            .toolbar {
+                // The day arrows live in the navigation bar, where iOS 26 gives them Liquid Glass.
+                ToolbarItem(placement: .principal) { Text("") }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { model.shift(-1) } label: { Image(systemName: "chevron.left") }
+                        .accessibilityLabel("Previous day")
+                    Button { model.shift(1) } label: { Image(systemName: "chevron.right") }
+                        .accessibilityLabel("Next day")
+                        .disabled(model.isToday)
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if model.data != nil {
-                    Button {
+                    AddFoodButton {
                         addingMeal = FoodRules.mealFromTime(DateFormatter.hm.string(from: Date()))
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(width: 60, height: 60)
-                            .background(Circle().fill(Color.brand).shadow(color: Color.brand.opacity(0.4), radius: 12, x: 0, y: 6))
                     }
                     .padding(.trailing, 20).padding(.bottom, 18)
-                    .accessibilityLabel("Add food")
                     .sensoryFeedback(.impact(weight: .medium), trigger: addingMeal)
                 }
             }
@@ -273,7 +276,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Trend weight").font(.system(.caption, design: .rounded).weight(.semibold)).foregroundStyle(Color.brandMuted)
                     Text(Units.primary(t))
-                        .font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+                        .scaledFont(30, weight: .bold, design: .rounded, relativeTo: .largeTitle).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.7)
                     if let more = Units.secondary(t) {
                         Text(more).font(.system(.subheadline, design: .rounded).weight(.medium)).foregroundStyle(Color.brandMuted)
@@ -282,7 +285,7 @@ struct TodayView: View {
                 Spacer(minLength: 8)
                 if let c = d.trend?.change7 {
                     VStack(spacing: 2) {
-                        Image(systemName: c <= 0 ? "arrow.down.right" : "arrow.up.right").font(.system(size: 14, weight: .bold))
+                        Image(systemName: c <= 0 ? "arrow.down.right" : "arrow.up.right").scaledFont(14, weight: .bold, relativeTo: .footnote, cap: 20)
                         Text(Units.change(c)).font(.system(.subheadline, design: .rounded).weight(.bold)).monospacedDigit()
                         Text("7 days").font(.caption2)
                     }
@@ -478,7 +481,7 @@ struct TodayView: View {
     private func tile(_ icon: String, _ value: String, _ label: String, _ tint: Color) -> some View {
         VStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .scaledFont(16, weight: .semibold, relativeTo: .callout, cap: 22)
                 .foregroundStyle(tint)
             Text(value)
                 .font(.system(.headline, design: .rounded).weight(.bold))
@@ -535,7 +538,7 @@ struct TodayView: View {
         } header: {
             HStack(spacing: 10) {
                 Image(systemName: Self.mealIcon(meal))
-                    .font(.system(size: 15, weight: .semibold))
+                    .scaledFont(15, weight: .semibold, relativeTo: .subheadline, cap: 21)
                     .foregroundStyle(Self.mealTint(meal))
                     .frame(width: 32, height: 32)
                     .background(Self.mealTint(meal).opacity(0.15), in: Circle())
@@ -560,17 +563,20 @@ struct TodayView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 15, weight: .bold))
+                        .scaledFont(15, weight: .bold, relativeTo: .subheadline, cap: 21)
                         .foregroundStyle(Color.brandMuted)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Copy \(meal)")
                 Button { addingMeal = meal } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
+                        .scaledFont(15, weight: .bold, relativeTo: .subheadline, cap: 21)
+                        .foregroundStyle(Color.onBrand)
                         .frame(width: 32, height: 32)
                         .background(Color.brand, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Add to \(meal.lowercased())")
@@ -723,7 +729,7 @@ struct CalorieSummary: View {
                         .animation(.easeOut(duration: 0.6), value: eaten)
                     VStack(spacing: 2) {
                         Text(Int(abs(left)).formatted())
-                            .font(.system(size: 32, weight: .bold, design: .rounded)).monospacedDigit()
+                            .scaledFont(32, weight: .bold, design: .rounded, relativeTo: .largeTitle).monospacedDigit()
                             .contentTransition(.numericText())
                         Text(left >= 0 ? "kcal left" : "kcal over")
                             .font(.system(.caption, design: .rounded).weight(.medium))
@@ -756,7 +762,7 @@ struct CalorieSummary: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(Color.brandMuted)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.system(size: 19, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(value).scaledFont(19, weight: .bold, design: .rounded, relativeTo: .title3).monospacedDigit()
                 if let of { Text(of).font(.footnote).foregroundStyle(Color.brandMuted) }
             }
         }
@@ -962,7 +968,7 @@ struct DateBar: View {
     private func roundButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .scaledFont(16, weight: .semibold, relativeTo: .callout, cap: 22)
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .background(
@@ -995,7 +1001,7 @@ struct MetricTile<Extra: View>: View {
                 .labelStyle(TintedIconLabel(tint: tint))
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .scaledFont(22, weight: .bold, design: .rounded, relativeTo: .title2)
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 Text(of)
@@ -1071,7 +1077,7 @@ struct GoalRing: View {
                             style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: done && !over ? "checkmark" : icon)
-                    .font(.system(size: 15, weight: .bold))
+                    .scaledFont(15, weight: .bold, relativeTo: .subheadline, cap: 21)
                     .foregroundStyle(done && !over ? Color.brand : Color.brandMuted)
             }
             .frame(width: 50, height: 50)
@@ -1231,9 +1237,6 @@ struct TodayHeader: View {
                     .accessibilityHint("Pick a day")
                 }
                 Spacer(minLength: 4)
-                arrow("chevron.left", "Previous day") { onShift(-1) }
-                arrow("chevron.right", "Next day") { onShift(1) }
-                    .disabled(isToday).opacity(isToday ? 0.3 : 1)
             }
             if !isToday {
                 Button { onToday() } label: {
@@ -1272,7 +1275,7 @@ struct TodayHeader: View {
     private func arrow(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .bold))
+                .scaledFont(14, weight: .bold, relativeTo: .footnote, cap: 20)
                 .foregroundStyle(.primary)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(Color.brandCard).shadow(color: .brandShadow, radius: 5, x: 0, y: 2))
@@ -1286,6 +1289,17 @@ struct TodayHeader: View {
 struct HeroCard: View {
     let data: UserData
     var onWater: (Int) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Side by side normally; stacked at the accessibility text sizes so nothing is squeezed.
+    private var stack: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                                     : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
+    }
+    private var figures: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                     : AnyLayout(HStackLayout(spacing: 0))
+    }
 
     var body: some View {
         let target = data.dayTarget
@@ -1296,7 +1310,7 @@ struct HeroCard: View {
         let proGoal = data.targetProtein ?? 0
         let fibGoal = data.targetFiber ?? 0
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center, spacing: 18) {
+            stack {
                 ZStack {
                     Circle().stroke(Color.brandLine, lineWidth: 16)
                     Circle()
@@ -1306,7 +1320,7 @@ struct HeroCard: View {
                         .animation(.easeOut(duration: 0.6), value: eaten)
                     VStack(spacing: 0) {
                         Text(Int(abs(left)).formatted())
-                            .font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
+                            .scaledFont(34, weight: .bold, design: .rounded, relativeTo: .largeTitle).monospacedDigit()
                             .contentTransition(.numericText())
                             .lineLimit(1).minimumScaleFactor(0.6)
                         Text(left >= 0 ? "kcal left" : "kcal over")
@@ -1326,7 +1340,7 @@ struct HeroCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            HStack(spacing: 0) {
+            figures {
                 figure("Eaten", Int(eaten).formatted())
                 figure("Target", Int(target).formatted())
                 if let b = data.exercise?.bonus, b > 0 { figure("Activity", "+\(Int(b))") }
@@ -1363,7 +1377,7 @@ struct HeroCard: View {
     private func figure(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label).font(.system(.caption, design: .rounded)).foregroundStyle(Color.brandMuted)
-            Text(value).font(.system(size: 18, weight: .bold, design: .rounded)).monospacedDigit()
+            Text(value).scaledFont(18, weight: .bold, design: .rounded, relativeTo: .title3).monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1388,7 +1402,7 @@ struct MiniRing: View {
                     .rotationEffect(.degrees(-90))
                     .animation(.easeOut(duration: 0.5), value: progress)
                 Image(systemName: progress >= 1 ? "checkmark" : icon)
-                    .font(.system(size: 11, weight: .bold))
+                    .scaledFont(11, weight: .bold, relativeTo: .caption2, cap: 15)
                     .foregroundStyle(tint)
             }
             .frame(width: 34, height: 34)
@@ -1419,6 +1433,7 @@ struct ActivityStrip: View {
 }
 
 struct ActivityChip: View {
+    @ScaledMetric(relativeTo: .body) private var chipWidth: CGFloat = 124
     struct Item: Identifiable {
         let icon: String
         let value: String
@@ -1432,7 +1447,7 @@ struct ActivityChip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: item.icon)
-                .font(.system(size: 14, weight: .semibold))
+                .scaledFont(14, weight: .semibold, relativeTo: .footnote, cap: 20)
                 .foregroundStyle(item.tint)
                 .frame(width: 30, height: 30)
                 .background(item.tint.opacity(0.14), in: Circle())
@@ -1456,13 +1471,45 @@ struct ActivityChip: View {
             }
         }
         .padding(14)
-        .frame(width: 124, alignment: .leading)
-        .frame(minHeight: 124, alignment: .top)
+        .frame(width: min(chipWidth, 240), alignment: .leading)
+        .frame(minHeight: min(chipWidth, 240), alignment: .top)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Color.brandCard)
                 .shadow(color: .brandShadow, radius: 8, x: 0, y: 3)
         )
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// The floating add button. On iOS 26 it is a prominent Liquid Glass button (glass is meant for
+/// the one main control floating over content); earlier versions get a solid circle.
+struct AddFoodButton: View {
+    var action: () -> Void
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            Button(action: action) {
+                Image(systemName: "plus")
+                    .scaledFont(22, weight: .bold, design: .rounded, relativeTo: .title2, cap: 30)
+                    .foregroundStyle(Color.onBrand)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .tint(.brand)
+            .accessibilityLabel("Add food")
+        } else {
+            Button(action: action) {
+                Image(systemName: "plus")
+                    .scaledFont(24, weight: .bold, design: .rounded, relativeTo: .title2, cap: 30)
+                    .foregroundStyle(Color.onBrand)
+                    .frame(width: 60, height: 60)
+                    .background(Circle().fill(Color.brand).shadow(color: Color.brand.opacity(0.4), radius: 12, x: 0, y: 6))
+            }
+            .accessibilityLabel("Add food")
+        }
     }
 }

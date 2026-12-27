@@ -6,6 +6,7 @@ import UIKit
 struct TeamPRFitnessApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     init() {
+        DemoMode.prepare()
         Brand.applyAppearance()
         // Once: show weights in lb, stone and kg together (asked for after a single unit was picked).
         if !UserDefaults.standard.bool(forKey: "unitsAllOnce") {
@@ -54,12 +55,14 @@ struct RootView: View {
                 MoreView()
                     .tabItem { Label("More", systemImage: "ellipsis.circle") }.tag(4)
             }
+            .modifier(MinimizeTabBarOnScroll())
             .onChange(of: quick.tab) { _, t in if let t { tab = t; quick.tab = nil } }
             .onAppear { if let t = quick.tab { tab = t; quick.tab = nil } }
             .fullScreenCover(isPresented: Binding(get: { !tourDone }, set: { if !$0 { tourDone = true } })) {
                 TourView { tourDone = true }
             }
             .task {
+                await DemoMode.seedIfNeeded()
                 await RootView.keepAgeCurrent()
                 HealthSync.shared.startBackgroundObservers()
                 await HealthSync.shared.syncIfDue()
@@ -108,4 +111,16 @@ struct RootView: View {
 
 extension Data {
     var hex: String { map { String(format: "%02X", $0) }.joined(separator: " ") }
+}
+
+
+/// iOS 26: the tab bar shrinks as you scroll down a long screen and comes back when you scroll up.
+struct MinimizeTabBarOnScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
+    }
 }
