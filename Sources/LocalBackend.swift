@@ -104,7 +104,12 @@ final class LocalBackend {
         var loadError: String?
         ctx.exceptionHandler = { _, ex in loadError = ex?.toString() }
         ctx.setObject(Host.make(in: ctx), forKeyedSubscript: "__host" as NSString)
-        for name in ["AppsScriptShim", "Code"] {
+        // The shim, then Code.gs, then each feature module (Strength.js, Plans.js…) in name order.
+        let modules = (Bundle.main.urls(forResourcesWithExtension: "js", subdirectory: nil) ?? [])
+            .map { $0.deletingPathExtension().lastPathComponent }
+            .filter { $0 != "AppsScriptShim" && $0 != "Code" }
+            .sorted()
+        for name in ["AppsScriptShim", "Code"] + modules {
             guard let url = Bundle.main.url(forResource: name, withExtension: "js"),
                   let src = try? String(contentsOf: url, encoding: .utf8) else {
                 throw APIError.server("Missing \(name).js in the app.")
