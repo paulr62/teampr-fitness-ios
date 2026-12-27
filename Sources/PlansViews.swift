@@ -274,10 +274,11 @@ struct ActivePlanCard: View {
 
     private func load() async {
         if active == nil { active = GuidedPlanStore.cached }
-        if let fresh = try? await GuidedPlanStore.load() {
-            active = fresh
-        } else if planId.isEmpty {
-            active = nil
+        do {
+            active = try await GuidedPlanStore.load()
+            error = nil
+        } catch {
+            // Keep what was last saved; the next appearance tries again.
         }
     }
 

@@ -19,12 +19,12 @@ enum PlanReminders {
         guard status == .authorized || status == .provisional else { return }
 
         for session in active.upcoming {
-            guard let iso = session.iso, let request = request(for: session, iso: iso, plan: active) else { continue }
-            try? await center.add(request)
+            guard let iso = session.iso, let note = notification(for: session, iso: iso, plan: active) else { continue }
+            try? await center.add(note)
         }
     }
 
-    private static func request(for session: GuidedSession, iso: String, plan: GuidedActivePlan) -> UNNotificationRequest? {
+    private static func notification(for session: GuidedSession, iso: String, plan: GuidedActivePlan) -> UNNotificationRequest? {
         let parts = iso.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         var when = DateComponents()
