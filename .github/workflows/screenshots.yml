@@ -10,7 +10,7 @@ on:
         description: Which devices to shoot
         type: choice
         default: all
-        options: [all, iphone, ipad]
+        options: [all, iphone, ipad, ai-screens]
 
 jobs:
   screenshots:
@@ -39,6 +39,7 @@ jobs:
           IPAD=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad Pro 13-inch"))] | sort_by(.name) | last | .identifier')
           IPADMINI=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad mini \\("))] | sort_by(.name) | last | .identifier')
           WHICH="${{ inputs.devices || 'all' }}"
+          TABS="0 1 2 3 4"; [ "$WHICH" = ai-screens ] && TABS=""
           mkdir -p shots
           shoot() { # device-type label appearance content-size
             UDID=$(xcrun simctl create "shot-$2" "$1" "$RUNTIME")
@@ -48,8 +49,8 @@ jobs:
             xcrun simctl status_bar "$UDID" override --time "9:41" --batteryLevel 100 --cellularBars 4
             xcrun simctl install "$UDID" "$APP"
             # First launch seeds the sample data.
-            xcrun simctl launch "$UDID" uk.teampr.fitness -PRDemo -PRTab 0; sleep 150
-            for t in 0 1 2 3 4; do
+            xcrun simctl launch "$UDID" uk.teampr.fitness -PRDemo -PRTab 0; [ "$WHICH" = ai-screens ] && sleep 40 || sleep 150
+            for t in $TABS; do
               xcrun simctl launch --terminate-running-process "$UDID" uk.teampr.fitness -PRDemo -PRTab $t; sleep 14
               xcrun simctl io "$UDID" screenshot "shots/$2-tab$t.png"
             done
@@ -59,6 +60,12 @@ jobs:
             done
             xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
           }
+          if [ "$WHICH" = ai-screens ]; then
+            shoot "$BIG" big-light light large
+            shoot "$SMALL" small-dark dark large
+            shoot "$BIG" big-AX light accessibility-extra-extra-extra-large
+            exit 0
+          fi
           if [ "$WHICH" != ipad ]; then
             shoot "$BIG" big-light light large
             shoot "$BIG" big-dark dark large
