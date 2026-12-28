@@ -125,7 +125,10 @@ struct WeeklyReviewView: View {
                     Text(LocalizedStringKey(r.text))
                     Button { load(force: true) } label: { Label("Write it again", systemImage: "arrow.clockwise") }.disabled(busy)
                 } header: { Text("Your coach") } footer: {
-                    Text("Written by Google Gemini from the weekly figures above (no names or notes). General guidance, not medical advice.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        AIEngineNote(job: "weeklyReview")
+                        Text("Written by AI from the weekly figures above (no names or notes). General guidance, not medical advice.")
+                    }
                 }
             }
         }

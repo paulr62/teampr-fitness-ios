@@ -52,7 +52,11 @@ struct GeminiSetupView: View {
     var body: some View {
         Form {
             Section {
-                Text("The AI features (log food from a photo or a description, Ask my coach, What can I eat?, meal plans, importing recipes) use Google's Gemini. You need your own free key. It takes about 3 minutes and needs a Google account (a Gmail address).")
+                if AppleAI.isReady(.phone) {
+                    Text("This device can use Apple's own AI, so this step is optional. Google's Gemini is the backup, and estimates food better than the AI on the device alone. It needs your own free key, which takes about 3 minutes and a Google account (a Gmail address).")
+                } else {
+                    Text("The AI features (log food from a photo or a description, Ask my coach, What can I eat?, meal plans, importing recipes) use Google's Gemini on this device. You need your own free key. It takes about 3 minutes and needs a Google account (a Gmail address).")
+                }
             }
 
             Section("1. Get the key") {

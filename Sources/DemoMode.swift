@@ -14,6 +14,13 @@ enum DemoMode {
         return Int(a[i + 1])
     }
 
+    /// A screen to open on its own, from `-PRScreen name`.
+    static var screen: String? {
+        let a = ProcessInfo.processInfo.arguments
+        guard isOn, let i = a.firstIndex(of: "-PRScreen"), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }
+
     /// Called from the app's init, before the first screen is chosen.
     @MainActor static func prepare() {
         guard isOn else { return }
@@ -64,6 +71,7 @@ enum DemoMode {
 /// Release and TestFlight builds: the screenshot demo mode isn't included.
 enum DemoMode {
     static var isOn: Bool { false }
+    static var screen: String? { nil }
     @MainActor static func prepare() {}
     @MainActor static func seedIfNeeded() async {}
 }

@@ -209,6 +209,19 @@ private enum Host {
         }
         set("fetch", fetch)
 
+        let aiMode: @convention(block) () -> String = { AIMode.current.rawValue }
+        set("aiMode", aiMode)
+        let aiReady: @convention(block) () -> String = { AppleAI.readyJSON() }
+        set("aiReady", aiReady)
+        let aiGenerate: @convention(block) (String, String) -> String = { engine, request in
+            AppleAI.generateSync(engine, request)
+        }
+        set("aiGenerate", aiGenerate)
+        let aiUsed: @convention(block) (String, String) -> Void = { job, engine in
+            Task { @MainActor in AIStatus.shared.record(job, engine) }
+        }
+        set("aiUsed", aiUsed)
+
         let makePdf: @convention(block) (String, String) -> String = { html, name in
             makePDF(html: html, name: name)
         }

@@ -171,7 +171,7 @@ struct MounjaroTab: View {
                 case .pen: LogPenView(options: data?.doseOptions ?? [2.5, 5, 7.5, 10, 12.5, 15]) { Task { await load() } }
                 case .ask:
                     ChatView(title: "Ask about Mounjaro",
-                             intro: "Ask anything about your doses, side effects, levels or progress. Answers use your logged data.") { q, history in
+                             intro: "Ask anything about your doses, side effects, levels or progress. Answers use your logged data.", job: "askMounjaro") { q, history in
                         try await API.call("askMounjaro", [q, history, context()], as: String.self)
                     }
                 }
@@ -551,6 +551,8 @@ struct LogPenView: View {
 struct ChatView: View {
     let title: String
     let intro: String
+    /// The API function that answers, so the chat can say which AI it was.
+    let job: String
     var ask: (String, [[String: String]]) async throws -> String
 
     struct Message: Identifiable { let id = UUID(); let role: String; let text: String }
@@ -575,6 +577,7 @@ struct ChatView: View {
                                 .id(m.id)
                         }
                         if busy { ProgressView().padding() }
+                        if !busy, messages.last?.role == "model" { AIEngineNote(job: job) }
                     }
                     .padding()
                 }

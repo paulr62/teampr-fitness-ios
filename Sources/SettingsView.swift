@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var stepGoalMax = ""
     @State private var defaultWater = 2500.0
     @AppStorage(Units.key) private var weightUnit = "all"
+    @AppStorage(AIMode.key) private var aiMode = AIMode.appleThenGemini.rawValue
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("hideWeightInNotifications") private var hideWeight = false
     @State private var busy = false
@@ -96,13 +97,11 @@ struct SettingsView: View {
             }
             Section("AI") {
                 if API.mode == .phone {
-                    NavigationLink { GeminiSetupView() } label: {
-                        LabeledContent("Gemini key", value: Gemini.key.isEmpty ? "Not set up" : "Set")
-                    }
+                    NavigationLink { AISettingsView() } label: { LabeledContent("AI", value: (AIMode(rawValue: aiMode) ?? .appleThenGemini).title) }
                 } else {
                     LabeledContent("Gemini key", value: (server?.geminiConfigured ?? false) ? "Set in Apps Script" : "Missing")
                 }
-                if let m = server?.geminiModel { LabeledContent("Model", value: m) }
+                if let m = server?.geminiModel { LabeledContent("Gemini model", value: m) }
             }
             Section {
                 Picker("Show weights in", selection: $weightUnit) {
@@ -241,7 +240,7 @@ struct MoreView: View {
                 case .lab: NavigationStack { ScaleLabView().navigationTitle("Scale lab") }
                 case .coach:
                     ChatView(title: "Ask my coach",
-                             intro: "Ask about your eating, weight, activity or sleep. Answers use your last 4–12 weeks of data.") { q, history in
+                             intro: "Ask about your eating, weight, activity or sleep. Answers use your last 4–12 weeks of data.", job: "askCoach") { q, history in
                         try await API.call("askCoach", [q, history, Parse.isoString(Date())], as: String.self)
                     }
                 }

@@ -14,7 +14,7 @@ on:
 
 jobs:
   screenshots:
-    runs-on: macos-15-intel
+    runs-on: xcode-27
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +52,10 @@ jobs:
             for t in 0 1 2 3 4; do
               xcrun simctl launch --terminate-running-process "$UDID" uk.teampr.fitness -PRDemo -PRTab $t; sleep 14
               xcrun simctl io "$UDID" screenshot "shots/$2-tab$t.png"
+            done
+            for v in ai aicompare; do
+              xcrun simctl launch --terminate-running-process "$UDID" uk.teampr.fitness -PRDemo -PRScreen $v; sleep 14
+              xcrun simctl io "$UDID" screenshot "shots/$2-$v.png"
             done
             xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
           }

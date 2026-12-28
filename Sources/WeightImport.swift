@@ -2,7 +2,7 @@ import SwiftUI
 import PhotosUI
 
 /// Brings in weigh-ins from screenshots of another app (a list, a table or a labelled chart).
-/// Gemini reads them, you check them, then they're added to your weight history.
+/// AI reads them, you check them, then they're added to your weight history.
 struct WeightImportView: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var rows: [Row] = []
@@ -38,7 +38,7 @@ struct WeightImportView: View {
                 .disabled(busy)
                 if busy { HStack { ProgressView(); Text("Reading \(progress)…") } }
             } footer: {
-                Text("Screenshots of another app's weight history: a list of weigh-ins, a table, or a chart where each point shows its value. Take as many as you need to cover the history (up to 10 at a time). Uses one Gemini request per screenshot.")
+                Text("Screenshots of another app's weight history: a list of weigh-ins, a table, or a chart where each point shows its value. Take as many as you need to cover the history (up to 10 at a time). Uses one AI request per screenshot.")
             }
 
             if let error { Section { Text(error).foregroundStyle(.red) } }

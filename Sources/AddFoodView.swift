@@ -39,6 +39,8 @@ struct AddFoodView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var notes: String?
+    /// The AI job behind the items on screen, if any.
+    @State private var aiJob: String?
 
     // describe
     @State private var text = ""
@@ -122,6 +124,7 @@ struct AddFoodView: View {
 
                 if busy { Section { HStack { ProgressView(); Text("Working…") } } }
                 if let error { Section { Text(error).foregroundStyle(Color.over) } }
+                if let aiJob, !busy, AIStatus.shared.lastEngine[aiJob] != nil { Section { AIEngineNote(job: aiJob) } }
                 if let notes, !notes.isEmpty { Section { Text(notes).font(.caption).foregroundStyle(Color.brandMuted) } }
 
                 if !basket.isEmpty { basketSection }
@@ -174,7 +177,7 @@ struct AddFoodView: View {
                 .lineLimit(3...6)
             Button("Work it out") { analyseText() }.disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || busy)
         } footer: {
-            Text("Gemini estimates each item for a Northern Ireland portion, using your remembered foods where they match.")
+            Text("AI estimates each item for a Northern Ireland portion, using your remembered foods where they match.")
         }
     }
 
@@ -362,6 +365,7 @@ struct AddFoodView: View {
         run {
             let r = try await API.call("analyzeFoodText", [text], as: FoodResult.self)
             add(r.items)
+            aiJob = "analyzeFoodText"
             notes = r.notes
             if r.items.isEmpty { error = "Nothing recognised. Try describing it differently." }
         }
@@ -380,6 +384,7 @@ struct AddFoodView: View {
             let fresh = r.items.map { var c = $0; c.id = UUID(); return c }
             basket.append(contentsOf: fresh)
             photoItemIDs = fresh.map(\.id)
+            aiJob = "analyzeFoodImage"
             notes = r.notes
             if r.items.isEmpty { error = r.notes ?? "Couldn't find any food in that photo." }
         }
@@ -428,6 +433,7 @@ struct AddFoodView: View {
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
+        aiJob = nil
         busy = true
         error = nil
         Task {

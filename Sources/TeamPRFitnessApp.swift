@@ -42,7 +42,9 @@ struct RootView: View {
     @AppStorage("tourDone") private var tourDone = false
     @State private var incomingError: String?
     var body: some View {
-        if !onboarded || API.mode == nil {
+        if let demo = DemoMode.screen {
+            NavigationStack { if demo == "ai" { AISettingsView() } else { AICompareView() } }
+        } else if !onboarded || API.mode == nil {
             OnboardingView { onboarded = API.mode != nil }
         } else {
             TabView(selection: $tab) {

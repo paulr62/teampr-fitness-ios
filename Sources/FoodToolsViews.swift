@@ -128,6 +128,7 @@ struct SuggestView: View {
             if let r = result {
                 Section {
                     Text(r.summary)
+                    AIEngineNote(job: "suggestMeals")
                     Text("Left today: \(Int(r.remaining.cals)) kcal, \(Int(r.remaining.pro)) g protein, \(Int(r.remaining.fib)) g fibre")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -437,7 +438,7 @@ struct FoodListsView: View {
                         }
                 }
             } header: { Text("Remembered portions") } footer: {
-                Text("Learned from your corrections. Gemini uses these in future estimates. Swipe to forget one.")
+                Text("Learned from your corrections. The AI uses these in future estimates. Swipe to forget one.")
             }
         }
         .navigationTitle("Favourites & memory")

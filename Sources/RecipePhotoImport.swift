@@ -60,7 +60,7 @@ struct RecipePhotoImportView: View {
             if let error { Section { Text(error).foregroundStyle(.red) } }
 
             Section {
-                Text("Uses your Gemini key: one AI request per photo. Check the amounts before saving: handwriting and fractions are sometimes misread.")
+                Text("Uses one AI request per photo. Check the amounts before saving: handwriting and fractions are sometimes misread.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
