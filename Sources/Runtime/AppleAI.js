@@ -88,7 +88,7 @@ geminiGenerate_ = function(parts, opts) {
   var order = __aiForce ? [__aiForce] : aiOrder_(__aiJob, aiMode_(), ready, hasPhoto);
   if (!order.length) {
     throw new Error((AI_NOT_ON_PHONE[__aiJob] || hasPhoto) && ready.phone
-      ? (hasPhoto ? 'Photos need' : 'This question needs') ' Apple\'s private cloud or Gemini, and neither is ready. See Settings > AI.'
+      ? (hasPhoto ? 'Photos need' : 'This question needs') + ' Apple\'s private cloud or Gemini, and neither is ready. See Settings > AI.'
       : 'No AI is ready to use yet. See Settings > AI.');
   }
   var problems = [];
