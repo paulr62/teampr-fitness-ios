@@ -20,18 +20,18 @@ var __aiForce = '';
 var __geminiGenerate = geminiGenerate_;
 
 // Which engines to try, in order.
-function aiOrder_(job, mode, ready) {
+function aiOrder_(job, mode, ready, hasPhoto) {
   var order;
   if (mode === 'gemini') order = ['gemini'];
   else if (mode === 'apple') order = ['cloud', 'phone'];
   else order = AI_LIGHT_JOBS[job] ? ['cloud', 'phone', 'gemini'] : ['cloud', 'gemini', 'phone'];
-  return order.filter(function(e) { return ready[e] && !(e === 'phone' && AI_NOT_ON_PHONE[job]); });
+  return order.filter(function(e) { return ready[e] && !(e === 'phone' && (AI_NOT_ON_PHONE[job] || (hasPhoto && !ready.phonePhotos))); });
 }
 
 function aiReady_() {
   var a = {};
   if (typeof __host.aiReady === 'function') { try { a = JSON.parse(__host.aiReady()) || {}; } catch (e) {} }
-  return { cloud: !!a.cloud, phone: !!a.phone,
+  return { cloud: !!a.cloud, phone: !!a.phone, phonePhotos: !!a.phonePhotos,
     gemini: !!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') };
 }
 
@@ -84,10 +84,11 @@ function appleGenerate_(engine, parts, opts) {
 
 geminiGenerate_ = function(parts, opts) {
   var ready = aiReady_();
-  var order = __aiForce ? [__aiForce] : aiOrder_(__aiJob, aiMode_(), ready);
+  var hasPhoto = (parts || []).some(function(p) { return p.inlineData; });
+  var order = __aiForce ? [__aiForce] : aiOrder_(__aiJob, aiMode_(), ready, hasPhoto);
   if (!order.length) {
-    throw new Error(AI_NOT_ON_PHONE[__aiJob] && ready.phone
-      ? 'This question needs Apple\'s private cloud or Gemini, and neither is ready. See Settings > AI.'
+    throw new Error((AI_NOT_ON_PHONE[__aiJob] || hasPhoto) && ready.phone
+      ? (hasPhoto ? 'Photos need' : 'This question needs') ' Apple\'s private cloud or Gemini, and neither is ready. See Settings > AI.'
       : 'No AI is ready to use yet. See Settings > AI.');
   }
   var problems = [];

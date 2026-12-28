@@ -14,7 +14,7 @@ on:
 
 jobs:
   screenshots:
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

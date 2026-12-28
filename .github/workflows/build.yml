@@ -12,7 +12,7 @@ jobs:
   check:
     # Every push: make sure it compiles. Nothing is signed or uploaded.
     if: github.event_name == 'push'
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
@@ -34,7 +34,7 @@ jobs:
     # Signed build, uploaded to TestFlight: only when started by hand (Actions > Run workflow,
     # or "gh workflow run") and on the 1st of each month. Needs the four App Store Connect secrets.
     if: github.event_name != 'push'
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

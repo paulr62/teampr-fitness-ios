@@ -4,7 +4,7 @@ const { ctx, call, setup } = require('./host.js');
 setup();
 const h = ctx.__host;
 const food = { items: [{ name: 'Toast', grams: 60, calories: 160, protein: 5, fiber: 3, confidence: 'high' }], notes: '' };
-let mode = 'apple_gemini', ready = { cloud: true, phone: true }, tried = [], used = {}, fail = {}, last = null;
+let mode = 'apple_gemini', ready = { cloud: true, phone: true, phonePhotos: true }, tried = [], used = {}, fail = {}, last = null;
 h.aiMode = () => mode; h.aiReady = () => JSON.stringify(ready);
 h.aiUsed = (j, e) => { used[j] = e; };
 h.aiGenerate = (e, json) => { tried.push(e); last = JSON.parse(json);
@@ -28,9 +28,12 @@ h.setProp('GEMINI_API_KEY', 'test-key');
 // Food: cloud, then Gemini, then the phone.
 fail = { cloud: 1 }; r = eat(); assert(r.ok, r.error); assert.deepEqual(tried, ['cloud', 'gemini']); assert.equal(used.analyzeFoodText, 'gemini');
 // Before Apple approves the app there's no cloud: food goes to Gemini.
-fail = {}; ready = { cloud: false, phone: true }; r = eat(); assert.deepEqual(tried, ['gemini']);
+fail = {}; ready = { cloud: false, phone: true, phonePhotos: true }; r = eat(); assert.deepEqual(tried, ['gemini']);
 // Light jobs use the phone before Gemini.
 r = run('readWeightImage', ['data:image/jpeg;base64,AAAA', 'image/jpeg']); assert.deepEqual(tried, ['phone']); assert.equal(last.image, 'AAAA');
+// ...but not for photos when this build can't show them to Apple's model.
+ready.phonePhotos = false; r = run('readWeightImage', ['data:image/jpeg;base64,AAAA', 'image/jpeg']); assert.deepEqual(tried, ['gemini']);
+mode = 'apple'; r = run('readWeightImage', ['data:image/jpeg;base64,AAAA', 'image/jpeg']); assert(!r.ok); assert(/^Photos need Apple's private cloud/.test(r.error), r.error); mode = 'apple_gemini';
 // Coach: earlier turns are carried, plain text comes back.
 ready = { cloud: true, phone: true };
 r = run('askCoach', ['How am I doing?', [{ role: 'user', text: 'Hi' }, { role: 'model', text: 'Hello Paul' }], null]);

@@ -58,25 +58,45 @@ struct AIEngineNote: View {
 }
 
 /// Apple's own models: the one on the device and the larger one on Private Cloud Compute.
-/// Both need iOS 27 and a device with Apple Intelligence turned on.
+/// Both need a device with Apple Intelligence turned on: iOS 26 for text on the device,
+/// iOS 27 for photos and the private cloud.
 enum AppleAI {
     /// Private Cloud Compute needs an entitlement Apple grants to the developer account. The build
     /// sets this together with the entitlement, so the app never tries it without permission.
     static var cloudApproved: Bool { (Bundle.main.object(forInfoDictionaryKey: "PRPrivateCloudCompute") as? Bool) ?? false }
 
+    /// The private cloud and photo support come with Xcode 27. Older build machines leave them out.
+    static var builtForCloud: Bool {
+        #if compiler(>=6.4)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// Whether Apple's on-device model can look at photos in this build, on this version of iOS.
+    static var phoneSeesPhotos: Bool {
+        if #available(iOS 27.0, *) { return builtForCloud }
+        return false
+    }
+
     /// nil when ready, otherwise the reason in plain words.
     static func problem(_ engine: AIEngine) -> String? {
         if engine == .gemini { return Gemini.key.isEmpty ? "No key added" : nil }
-        guard #available(iOS 27.0, *) else { return "Needs iOS 27" }
         if engine == .cloud {
+            guard builtForCloud else { return "Not in this version of the app yet" }
             guard cloudApproved else { return "Waiting for Apple's approval" }
+            #if compiler(>=6.4)
+            guard #available(iOS 27.0, *) else { return "Needs iOS 27" }
             let model = PrivateCloudComputeLanguageModel()
             switch model.availability {
             case .available: return model.quotaUsage.isLimitReached ? "Today's limit is used up" : nil
             case .unavailable(.deviceNotEligible): return "This device doesn't support it"
             case .unavailable: return "Not ready. Check Apple Intelligence is on"
             }
+            #endif
         }
+        guard #available(iOS 26.0, *) else { return "Needs iOS 26" }
         switch SystemLanguageModel.default.availability {
         case .available: return nil
         case .unavailable(.deviceNotEligible): return "This device doesn't support it"
@@ -91,7 +111,7 @@ enum AppleAI {
     // MARK: Called from the JavaScript host
 
     static func readyJSON() -> String {
-        "{\"cloud\":\(isReady(.cloud)),\"phone\":\(isReady(.phone))}"
+        "{\"cloud\":\(isReady(.cloud)),\"phone\":\(isReady(.phone)),\"phonePhotos\":\(phoneSeesPhotos)}"
     }
 
     private final class Box: @unchecked Sendable {
@@ -108,7 +128,7 @@ enum AppleAI {
         func out(_ o: [String: String]) -> String {
             String(decoding: (try? JSONSerialization.data(withJSONObject: o)) ?? Data("{}".utf8), as: UTF8.self)
         }
-        guard #available(iOS 27.0, *), let e = AIEngine(rawValue: engine), e != .gemini else { return out(["error": "Needs iOS 27."]) }
+        guard #available(iOS 26.0, *), let e = AIEngine(rawValue: engine), e != .gemini else { return out(["error": "Needs iOS 26."]) }
         if let p = problem(e) { return out(["error": p + "."]) }
         guard let req = (try? JSONSerialization.jsonObject(with: Data(requestJSON.utf8))) as? [String: Any] else {
             return out(["error": "The request couldn't be read."])
@@ -138,33 +158,43 @@ enum AppleAI {
         }
     }
 
-    @available(iOS 27.0, *)
+    @available(iOS 26.0, *)
     private static func generate(_ engine: AIEngine, _ r: Request) async throws -> String {
-        let session: LanguageModelSession
-        let context: ContextOptions
-        if engine == .cloud {
-            session = LanguageModelSession(model: PrivateCloudComputeLanguageModel()) { r.system }
-            context = ContextOptions(reasoningLevel: r.think ? .moderate : .light)
-        } else {
-            // The on-device model has no reasoning levels.
-            session = LanguageModelSession(model: SystemLanguageModel.default) { r.system }
-            context = ContextOptions()
-        }
+        let schema = try r.schema.map { try GenerationSchema(root: dynamic($0), dependencies: []) }
         let options = GenerationOptions(temperature: r.temperature)
-        let image = try r.image.map(cgImage)
-        let prompt = Prompt {
-            r.prompt
-            if let image { Attachment(image) }
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) {
+            let session: LanguageModelSession
+            let context: ContextOptions
+            if engine == .cloud {
+                session = LanguageModelSession(model: PrivateCloudComputeLanguageModel()) { r.system }
+                context = ContextOptions(reasoningLevel: r.think ? .moderate : .light)
+            } else {
+                // The on-device model has no reasoning levels.
+                session = LanguageModelSession(model: SystemLanguageModel.default) { r.system }
+                context = ContextOptions()
+            }
+            let image = try r.image.map(cgImage)
+            let prompt = Prompt {
+                r.prompt
+                if let image { Attachment(image) }
+            }
+            if let schema {
+                return try await session.respond(to: prompt, schema: schema, options: options, contextOptions: context).content.jsonString
+            }
+            return try await session.respond(to: prompt, options: options, contextOptions: context).content
         }
-        if let s = r.schema {
-            let schema = try GenerationSchema(root: dynamic(s), dependencies: [])
-            return try await session.respond(to: prompt, schema: schema, options: options, contextOptions: context).content.jsonString
+        #endif
+        guard engine == .phone, r.image == nil else { throw APIError.server("Needs a newer version of this app or iOS.") }
+        let session = LanguageModelSession(model: SystemLanguageModel.default) { r.system }
+        if let schema {
+            return try await session.respond(to: r.prompt, schema: schema, options: options).content.jsonString
         }
-        return try await session.respond(to: prompt, options: options, contextOptions: context).content
+        return try await session.respond(to: r.prompt, options: options).content
     }
 
     /// Builds Apple's schema from the one AppleAI.js prepared.
-    @available(iOS 27.0, *)
+    @available(iOS 26.0, *)
     private static func dynamic(_ s: [String: Any]) -> DynamicGenerationSchema {
         switch s["type"] as? String {
         case "object":
@@ -195,8 +225,25 @@ enum AppleAI {
         return img
     }
 
-    @available(iOS 27.0, *)
+    @available(iOS 26.0, *)
     private static func describe(_ error: Error) -> String {
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *), let text = describe27(error) { return text }
+        #endif
+        if let e = error as? LanguageModelSession.GenerationError {
+            switch e {
+            case .exceededContextWindowSize: return "This is too long for it."
+            case .rateLimited, .concurrentRequests: return "Too many requests at once. Try again shortly."
+            case .refusal, .guardrailViolation: return "It declined to answer this one."
+            default: return e.localizedDescription
+            }
+        }
+        return error.localizedDescription
+    }
+
+    #if compiler(>=6.4)
+    @available(iOS 27.0, *)
+    private static func describe27(_ error: Error) -> String? {
         if let e = error as? LanguageModelError {
             switch e {
             case .contextSizeExceeded: return "This is too long for it."
@@ -214,6 +261,7 @@ enum AppleAI {
             default: return e.localizedDescription
             }
         }
-        return error.localizedDescription
+        return nil
     }
+    #endif
 }

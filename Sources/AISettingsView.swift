@@ -29,7 +29,7 @@ struct AISettingsView: View {
 
             if !AppleAI.cloudApproved {
                 Section {
-                    Text("Apple has to approve this app before it can use the private cloud. Until then the app uses the other options above.")
+                    Text("Apple has to approve this app before it can use the private cloud. Until then the app uses the other options above\(AppleAI.phoneSeesPhotos ? "" : ", and photos go to Gemini").")
                     Link(destination: URL(string: "https://developer.apple.com/private-cloud-compute/")!) {
                         Label("How to apply", systemImage: "safari")
                     }
@@ -93,7 +93,7 @@ struct AICompareView: View {
     @State private var note: String?
 
     private var engines: [AIEngine] {
-        AIEngine.allCases.filter { AppleAI.isReady($0) && !($0 == .gemini && AIMode.current == .appleOnly) }
+        AIEngine.allCases.filter { AppleAI.isReady($0) && !($0 == .phone && photo != nil && !AppleAI.phoneSeesPhotos) && !($0 == .gemini && AIMode.current == .appleOnly) }
     }
     private var canRun: Bool { running == nil && (photo != nil || !text.trimmingCharacters(in: .whitespaces).isEmpty) }
 
