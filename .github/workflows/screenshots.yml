@@ -37,7 +37,7 @@ jobs:
           BIG=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+ Pro Max$"))] | sort_by(.name|capture("(?<n>[0-9]+)").n|tonumber) | last | .identifier')
           SMALL=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+e$"))] | sort_by(.name|capture("(?<n>[0-9]+)").n|tonumber) | last | .identifier')
           IPAD=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad Pro 13-inch"))] | sort_by(.name) | last | .identifier')
-          IPADMINI=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad mini"))] | sort_by(.name) | last | .identifier')
+          IPADMINI=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad mini \\("))] | sort_by(.name) | last | .identifier')
           WHICH="${{ inputs.devices || 'all' }}"
           mkdir -p shots
           shoot() { # device-type label appearance content-size
