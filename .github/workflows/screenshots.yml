@@ -2,9 +2,15 @@ name: Simulator screenshots
 
 # Run by hand. Builds the app for the simulator, opens each tab with sample data
 # (the app's -PRDemo mode) and saves screenshots: large and small iPhone, light and
-# dark, and the largest accessibility text size.
+# dark, the largest accessibility text size, and iPad.
 on:
   workflow_dispatch:
+    inputs:
+      devices:
+        description: Which devices to shoot
+        type: choice
+        default: all
+        options: [all, iphone, ipad]
 
 jobs:
   screenshots:
@@ -30,6 +36,9 @@ jobs:
           TYPES=$(xcrun simctl list devicetypes -j)
           BIG=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+ Pro Max$"))] | sort_by(.name|capture("(?<n>[0-9]+)").n|tonumber) | last | .identifier')
           SMALL=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPhone [0-9]+e$"))] | sort_by(.name|capture("(?<n>[0-9]+)").n|tonumber) | last | .identifier')
+          IPAD=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad Pro 13-inch"))] | sort_by(.name) | last | .identifier')
+          IPADMINI=$(echo "$TYPES" | jq -r '[.devicetypes[] | select(.name|test("^iPad mini"))] | sort_by(.name) | last | .identifier')
+          WHICH="${{ inputs.devices || 'all' }}"
           mkdir -p shots
           shoot() { # device-type label appearance content-size
             UDID=$(xcrun simctl create "shot-$2" "$1" "$RUNTIME")
@@ -46,10 +55,16 @@ jobs:
             done
             xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
           }
-          shoot "$BIG" big-light light large
-          shoot "$BIG" big-dark dark large
-          shoot "$SMALL" small-light light large
-          shoot "$BIG" big-AX light accessibility-extra-extra-extra-large
+          if [ "$WHICH" != ipad ]; then
+            shoot "$BIG" big-light light large
+            shoot "$BIG" big-dark dark large
+            shoot "$SMALL" small-light light large
+            shoot "$BIG" big-AX light accessibility-extra-extra-extra-large
+          fi
+          if [ "$WHICH" != iphone ]; then
+            shoot "$IPAD" ipad13-light light large
+            shoot "$IPADMINI" ipadmini-dark dark large
+          fi
           ls -la shots
       - uses: actions/upload-artifact@v4
         if: always()

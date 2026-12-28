@@ -139,11 +139,33 @@ private extension UIFont {
 }
 
 /// Warm list background adapting to light and dark mode.
+///
+/// On iPad (regular width) the list keeps a comfortable reading width instead of stretching
+/// across the whole screen: the side margins grow so the content column stays near
+/// `readableWidth`, the way Apple's own apps do. On iPhone, or in a narrow iPad window,
+/// the system's normal margins are kept.
 struct BrandedList: ViewModifier {
+    static let readableWidth: CGFloat = 720
+    @Environment(\.horizontalSizeClass) private var hSize
+    @State private var width: CGFloat = 0
+
+    private var sideMargin: CGFloat? {
+        guard hSize == .regular, width > Self.readableWidth + 80 else { return nil }
+        return (width - Self.readableWidth) / 2
+    }
+
     func body(content: Content) -> some View {
         content
+            .contentMargins(.horizontal, sideMargin, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(Color.brandBackground)
+            .background {
+                GeometryReader { g in
+                    Color.clear
+                        .onAppear { width = g.size.width }
+                        .onChange(of: g.size.width) { _, w in width = w }
+                }
+            }
     }
 }
 
