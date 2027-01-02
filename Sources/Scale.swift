@@ -90,6 +90,10 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     /// When the scale was first heard awake while a connection request was still waiting.
     private var awakeSince: Date?
     private var setupCheck: DispatchWorkItem?
+    /// Until then, leave the scale for other apps such as INSMART. It only serves one at a time.
+    private var handOffUntil: Date?
+    private var delayRefused = false
+    private var handingOff: Bool { (handOffUntil ?? .distantPast) > Date() }
 
     private let service = CBUUID(string: "FFF0")
     private let notifyChar = CBUUID(string: "FFF4")
@@ -105,6 +109,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.inForeground = true
             ScaleLog.add("app opened")
+            self?.takeBack()
             self?.refreshIfQuiet()
             self?.startScan()
         }
@@ -121,12 +126,39 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         if let f = pendingLocked, !savedThisWeighIn { commit(f) }
         inForeground = false
         ScaleLog.add("app left, link \(linkText)")
-        if !Self.backgroundOn, let p = scale {
-            scale = nil
-            connected = false
-            central.cancelPeripheralConnection(p)
-        }
+        // You may be switching to INSMART, so leave the scale free for a few minutes.
+        handOff(minutes: 3)
         startScan()
+    }
+
+    /// Lets go of the scale so another app can use it. Background capture starts again afterwards.
+    private func handOff(minutes: Double) {
+        let until = Date().addingTimeInterval(minutes * 60)
+        handOffUntil = max(handOffUntil ?? until, until)
+        guard central.state == .poweredOn else { return }
+        if let p = scale {
+            ScaleLog.add("let go of the scale for other apps")
+            dropLink(p)
+        }
+        if !inForeground { reconnectKnown() }
+    }
+
+    /// The app is open again: stop leaving the scale to others.
+    private func takeBack() {
+        guard handOffUntil != nil else { return }
+        handOffUntil = nil
+        // Replace a delayed request with an immediate one.
+        if central.state == .poweredOn, let p = scale, p.state != .connected { dropLink(p) }
+        reconnectKnown()
+    }
+
+    /// A standing request to connect. While the scale is handed over, iOS itself waits before
+    /// acting on it, which works even when the app is paused.
+    private func request(_ p: CBPeripheral) {
+        scale = p
+        p.delegate = self
+        let wait = (handOffUntil ?? .distantPast).timeIntervalSinceNow
+        central.connect(p, options: wait > 0 && !delayRefused ? [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: Int(wait.rounded(.up)))] : nil)
     }
 
     /// Clears anything left over from an earlier weigh-in. iOS pauses the app soon after the
@@ -157,6 +189,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         scale = nil
         connected = false
         rejectedUntil = nil
+        handOffUntil = nil
         awakeSince = nil
         lastCommit = nil
         lastCommitKg = nil
@@ -201,9 +234,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         guard Self.backgroundOn, central.state == .poweredOn, scale == nil,
               let s = UserDefaults.standard.string(forKey: Self.knownScaleKey), let id = UUID(uuidString: s),
               let p = central.retrievePeripherals(withIdentifiers: [id]).first else { return }
-        scale = p
-        p.delegate = self
-        central.connect(p)
+        request(p)
     }
 
     /// Called when the setting changes.
@@ -253,8 +284,16 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         let (frame, idle) = ScaleProtocol.fromAdvert(mfr)
         if idle {
             // Scale has gone back to sleep: the next weigh-in is a new one.
+            // (Leave "Saved" on screen for a moment after letting go of the scale.)
+            if let t = lastCommit, Date().timeIntervalSince(t) < 15 { return }
             if savedThisWeighIn || pendingLocked != nil { resetWeighIn() }
             return
+        }
+        if handingOff {
+            // In the background, another app has the scale. On screen, only the weigh-in that
+            // was just saved is finished with; a new one takes the scale back.
+            guard inForeground, let t = lastCommit, Date().timeIntervalSince(t) >= 90 else { return }
+            handOffUntil = nil
         }
         // Just let go of someone else's weigh-in: give their phone the scale.
         if let r = rejectedUntil, r > Date() { return }
@@ -311,6 +350,15 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         ScaleLog.add("connect failed: \(error?.localizedDescription ?? "no reason")")
         scale = nil
         connected = false
+        // Some iOS versions refuse the delayed request. Ask without the delay rather than
+        // lose background capture.
+        if Self.backgroundOn, handingOff, !inForeground, !delayRefused {
+            ScaleLog.add("delayed request refused")
+            delayRefused = true
+            scale = p
+            p.delegate = self
+            c.connect(p)
+        }
     }
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
@@ -321,15 +369,11 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         // Connection dropped before the impedance arrived: keep the locked weight.
         if let f = pendingLocked, !savedThisWeighIn { commit(f) }
         // The scale has gone to sleep: the next time it connects is a new weigh-in.
-        if savedThisWeighIn { resetWeighIn() }
+        if savedThisWeighIn, !handingOff { resetWeighIn() }
         // After letting go of someone else's weigh-in, wait before listening again.
         if let r = rejectedUntil, r > Date() { return }
         // Wait for it to wake up again.
-        if Self.backgroundOn {
-            scale = p
-            p.delegate = self
-            c.connect(p)
-        }
+        if Self.backgroundOn, !(inForeground && handingOff) { request(p) }
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
@@ -408,6 +452,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
             lastResult = r
             if background { Self.notifySaved(f, r) }
         }
+        handOff(minutes: 10)
     }
 
     /// A notification when a weigh-in was saved without the app open.
@@ -565,7 +610,7 @@ struct WeighInView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical)
                 } footer: {
-                    Text("Keep this screen open, step on barefoot and stay on until it says Saved. If no reading arrives, close INSMART (it can take over the scale) and step on again. When INSMART also records the same weigh-in, the app uses its body fat to calibrate itself.")
+                    Text("Keep this screen open, step on barefoot and stay on until it says Saved. The scale works with one app at a time. To use INSMART as well, wait for Saved, then open INSMART and step on again. The app uses INSMART's body fat to calibrate itself. If no reading arrives here, close INSMART and try again.")
                 }
 
                 if let r = scale.lastResult ?? last ?? todayResult {
@@ -608,7 +653,7 @@ struct WeighInView: View {
                     Toggle("Save weigh-ins without opening the app", isOn: $background)
                         .onChange(of: background) { _, _ in ScaleService.shared.backgroundSettingChanged() }
                 } footer: {
-                    Text("After the scale has connected once, the phone keeps listening for it. Step on barefoot and the reading, with body fat, is saved and a notification confirms it, even with the app closed. Only weigh-ins within about 7 lb of your last one are saved this way, so someone else using the scale is ignored and their phone gets it instead. If two people in the house weigh within 7 lb of each other, only one of them should turn this on. It stops if you swipe the app away in the app switcher; opening the app starts it again. If INSMART can't find the scale while this is on, turn it off.")
+                    Text("After the scale has connected once, the phone keeps listening for it. Step on barefoot and the reading, with body fat, is saved and a notification confirms it, even with the app closed. Only weigh-ins within about 7 lb of your last one are saved this way, so someone else using the scale is ignored and their phone gets it instead. If two people in the house weigh within 7 lb of each other, only one of them should turn this on. It stops if you swipe the app away in the app switcher; opening the app starts it again. After a weigh-in, or when you leave the app, it leaves the scale free for a few minutes so INSMART can use it. If INSMART still can't find the scale, turn this off.")
                 }
             }
             .brandedList()
