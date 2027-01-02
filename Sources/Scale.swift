@@ -84,6 +84,12 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private var inForeground = true
     private var rejectedUntil: Date?
     private var rejectTask: UIBackgroundTaskIdentifier = .invalid
+    private var lastCommitKg: Double?
+    /// When the scale last sent a weight, over the connection or in an advert.
+    private var lastFrameAt: Date?
+    /// When the scale was first heard awake while a connection request was still waiting.
+    private var awakeSince: Date?
+    private var setupCheck: DispatchWorkItem?
 
     private let service = CBUUID(string: "FFF0")
     private let notifyChar = CBUUID(string: "FFF4")
@@ -91,14 +97,90 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private override init() {
         super.init()
         inForeground = UIApplication.shared.applicationState != .background
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: "uk.teampr.fitness.scale"])
+        makeCentral()
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.inForeground = false; self?.startScan()
+            self?.enteredBackground()
         }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.inForeground = true; self?.startScan()
+            self?.inForeground = true
+            ScaleLog.add("app opened")
+            self?.refreshIfQuiet()
+            self?.startScan()
+        }
+    }
+
+    private func makeCentral() {
+        central = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionRestoreIdentifierKey: "uk.teampr.fitness.scale"])
+    }
+
+    private func enteredBackground() {
+        // Timers stop once the phone sleeps, so don't leave a locked weight waiting for one:
+        // it would be saved tomorrow with tomorrow's date.
+        if let f = pendingLocked, !savedThisWeighIn { commit(f) }
+        inForeground = false
+        ScaleLog.add("app left, link \(linkText)")
+        if !Self.backgroundOn, let p = scale {
+            scale = nil
+            connected = false
+            central.cancelPeripheralConnection(p)
+        }
+        startScan()
+    }
+
+    /// Clears anything left over from an earlier weigh-in. iOS pauses the app soon after the
+    /// phone locks, so it can miss the scale going to sleep and then ignore the next weigh-in.
+    /// Does nothing if the scale has sent a weight in the last 15 seconds.
+    func refreshIfQuiet() {
+        if let t = lastFrameAt, Date().timeIntervalSince(t) < 15 { return }
+        if savedThisWeighIn || rejectedUntil != nil || scale != nil {
+            ScaleLog.add("cleared old state: saved \(savedThisWeighIn), paused \(rejectedUntil != nil), link \(linkText)")
+        }
+        rejectedUntil = nil
+        awakeSince = nil
+        resetWeighIn()
+        guard central.state == .poweredOn else { return }
+        // A connected scale sends weights all the time, so a quiet connection is a dead one.
+        // A request that's still waiting is kept only for background capture.
+        if let p = scale, p.state == .connected || !Self.backgroundOn {
+            dropLink(p)
+        }
+        reconnectKnown()
+    }
+
+    /// The same as closing and reopening the app, for the button on the Weigh in screen.
+    func restart() {
+        ScaleLog.add("start again tapped, link \(linkText)")
+        if let p = scale, central.state == .poweredOn { central.cancelPeripheralConnection(p) }
+        central.delegate = nil
+        scale = nil
+        connected = false
+        rejectedUntil = nil
+        awakeSince = nil
+        lastCommit = nil
+        lastCommitKg = nil
+        lastFrameAt = nil
+        setupCheck?.cancel()
+        resetWeighIn()
+        status = "Starting Bluetooth…"
+        central = nil
+        makeCentral()
+    }
+
+    private func dropLink(_ p: CBPeripheral) {
+        scale = nil
+        connected = false
+        setupCheck?.cancel()
+        central.cancelPeripheralConnection(p)
+    }
+
+    private var linkText: String {
+        switch scale?.state {
+        case nil: return "none"
+        case .connected?: return "connected"
+        case .connecting?: return "waiting"
+        default: return "down"
         }
     }
 
@@ -139,11 +221,19 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         if let p = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first {
             scale = p
             p.delegate = self
+            ScaleLog.add("restored by iOS, link \(linkText)")
             if p.state == .connected { connected = true; p.discoverServices([service]) }
         }
     }
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
+        ScaleLog.add("Bluetooth state \(c.state.rawValue)")
+        if c.state != .poweredOn {
+            // iOS drops every connection here without telling us one by one.
+            scale = nil
+            connected = false
+            awakeSince = nil
+        }
         switch c.state {
         case .poweredOn:
             status = "Step on the scale barefoot."
@@ -168,26 +258,64 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         }
         // Just let go of someone else's weigh-in: give their phone the scale.
         if let r = rejectedUntil, r > Date() { return }
-        if scale == nil, p.state == .disconnected {
+        if let s = scale, s.identifier != p.identifier || p.state == .disconnected {
+            // The link we were holding has gone, or belongs to the scale's old address.
+            ScaleLog.add("replaced an old link")
+            dropLink(s)
+        }
+        if scale == nil {
             scale = p
             p.delegate = self
-            c.connect(p)
+            awakeSince = Date()
+            if p.state != .connected {
+                ScaleLog.add("scale heard, connecting")
+                c.connect(p)
+            }
+        } else if p.state == .connecting {
+            // Awake and in range but the request isn't completing: ask again.
+            if let t = awakeSince, let last = lastFrameAt, Date().timeIntervalSince(last) < 20 {
+                if Date().timeIntervalSince(t) > 6 {
+                    ScaleLog.add("connection stuck, trying again")
+                    awakeSince = nil
+                    dropLink(p)
+                }
+            } else {
+                awakeSince = Date()
+            }
         }
         if let frame { handle(frame) }
     }
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
+        ScaleLog.add("connected")
+        scale = p
+        p.delegate = self
         connected = true
+        awakeSince = nil
         UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.knownScaleKey)
         p.discoverServices([service])
+        // Connected but silent: let go, and the next advert connects again.
+        let connectedAt = Date()
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, self.scale === p, p.state == .connected,
+                  (self.lastFrameAt ?? .distantPast) < connectedAt else { return }
+            ScaleLog.add("connected but nothing arrived, trying again")
+            self.dropLink(p)
+        }
+        setupCheck?.cancel()
+        setupCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: check)
     }
 
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        ScaleLog.add("connect failed: \(error?.localizedDescription ?? "no reason")")
         scale = nil
         connected = false
     }
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        ScaleLog.add("disconnected\(error.map { ": " + $0.localizedDescription } ?? "")")
+        setupCheck?.cancel()
         scale = nil
         connected = false
         // Connection dropped before the impedance arrived: keep the locked weight.
@@ -222,7 +350,17 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     }
 
     private func handle(_ f: ScaleFrame) {
-        guard !savedThisWeighIn, f.kg >= 20 else { return }
+        let gap = lastFrameAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        lastFrameAt = Date()
+        guard f.kg >= 20 else { return }
+        // Still showing the result that's already saved.
+        if f.locked, gap < 20, let kg = lastCommitKg, abs(kg - f.kg) < 0.05 { return }
+        if savedThisWeighIn, let t = lastCommit, Date().timeIntervalSince(t) >= 90 {
+            // The scale going to sleep was missed, but this is clearly a new weigh-in.
+            ScaleLog.add("new weigh-in without hearing the scale sleep")
+            resetWeighIn()
+        }
+        guard !savedThisWeighIn else { return }
         // The scale keeps showing the last result for a while after you step off.
         if let t = lastCommit, Date().timeIntervalSince(t) < 90 { return }
         liveLbs = f.lbs
@@ -262,6 +400,8 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         locked = true
         status = f.impedanceOhms == nil ? "Saved (weight only)." : "Saved. You can step off."
         lastCommit = Date()
+        lastCommitKg = f.kg
+        ScaleLog.add(f.impedanceOhms == nil ? "saved, weight only" : "saved with body fat")
         let background = !inForeground
         MainActor.assumeIsolated {
             let r = ScaleStore.save(f, AppData.container.mainContext)
@@ -303,6 +443,7 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
     /// Someone else is on the scale: drop the connection so their phone can have it,
     /// and don't reconnect until their weigh-in is over.
     private func letGo() {
+        ScaleLog.add("not a match for the last weigh-in, ignored")
         savedThisWeighIn = true
         pendingLocked = nil
         fallbackSave?.cancel()
@@ -314,7 +455,9 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
             rejectTask = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endRejectTask() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + pause) { [weak self] in
+            // Already cleared if the app was opened in the meantime.
             guard let self else { return }
+            guard self.rejectedUntil != nil else { self.endRejectTask(); return }
             self.rejectedUntil = nil
             self.resetWeighIn()
             self.reconnectKnown()
@@ -335,6 +478,23 @@ final class ScaleService: NSObject, ObservableObject, CBCentralManagerDelegate, 
         locked = false
         liveLbs = nil
         status = "Step on the scale barefoot."
+    }
+}
+
+/// The last 300 scale events, kept on the phone so a missed weigh-in can be explained.
+/// Times and connection steps only, no weights.
+enum ScaleLog {
+    private static let key = "scaleLog"
+    static func add(_ text: String) {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB_POSIX")
+        f.dateFormat = "dd MMM HH:mm:ss"
+        var lines = UserDefaults.standard.stringArray(forKey: key) ?? []
+        lines.append("\(f.string(from: Date()))  \(text)")
+        UserDefaults.standard.set(Array(lines.suffix(300)), forKey: key)
+    }
+    static var text: String {
+        "PR Weight and Fitness scale history\n" + (UserDefaults.standard.stringArray(forKey: key) ?? []).joined(separator: "\n")
     }
 }
 
@@ -398,6 +558,9 @@ struct WeighInView: View {
                         Label(scale.connected ? "Connected to scale" : "Listening for the scale",
                               systemImage: scale.connected ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right")
                             .font(.caption).foregroundStyle(Color.brandMuted)
+                        Button("Not picking up? Start again") { scale.restart() }
+                            .font(.footnote)
+                            .buttonStyle(.bordered)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical)
@@ -459,6 +622,7 @@ struct WeighInView: View {
                 }
             }
             .onAppear {
+                scale.refreshIfQuiet()
                 BodyFat.seedIfNeeded(ctx)
                 BodyFat.recalculateOnce(ctx, key: "height191")
                 BodyFat.pairFromHealth(ctx)

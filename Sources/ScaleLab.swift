@@ -195,6 +195,12 @@ struct ScaleLabView: View {
                     Text("Close the INSMART app first. Step on the scale, wait for the reading to lock, then add a note with what the scale's display shows. Do one weigh-in without connecting and one after tapping Connect. Then share the log.")
                 }
 
+                Section {
+                    ShareLink(item: ScaleLog.text) { Label("Share connection history", systemImage: "square.and.arrow.up") }
+                } footer: {
+                    Text("What happened with the scale over recent weigh-ins: times and connection steps, no weights.")
+                }
+
                 Section("Devices") {
                     if lab.devices.isEmpty {
                         Text("Nothing yet. Step on the scale to wake it.").foregroundStyle(.secondary)
